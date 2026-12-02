@@ -354,7 +354,9 @@ body.flOn #hud,body.flOn #pill{display:none}
 #t3 .t3b span{color:#fff;font:700 13px system-ui;text-shadow:0 1px 3px rgba(0,0,0,.7)}
 #t3 #t3fly,#t3 #t3rv{margin-left:auto;background:#F04A1C}
 #t3rel{position:absolute;left:8px;right:8px;top:calc(var(--top) + 60px);background:rgba(14,42,54,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;border-radius:16px;padding:8px 12px;pointer-events:none;margin-right:56px}
-#t3rel[hidden],#t3mk[hidden]{display:none}
+#t3rel[hidden],#t3mk[hidden],#t3gh[hidden]{display:none}
+/* 👻 el fantasma del circuito en el 3D en vivo (Hugo, 2-dic) */
+#t3gh{position:fixed;transform:translate(-50%,-50%);font-size:30px;line-height:1;filter:drop-shadow(0 0 4px #fff);opacity:.9;pointer-events:none;z-index:1600}
 #t3rel .rt{font:600 13px system-ui}#t3rel .rt b{font:800 15px system-ui;margin-right:6px}#t3rel .rt small{opacity:.8}
 #t3rel .rs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 4px;margin-top:4px}
 #t3rel .rs .hr b{color:#FF8A80}#t3rel .rs .pw b{color:#FFD27A}
@@ -753,7 +755,7 @@ body.night #perim .nvb button{background:#E4EDEF;color:#0E2A36}
   <div class="t3r"><button data-t3="n" aria-label="Norte arriba y vista de arriba"><span id="t3cmp">🧭</span></button><button data-t3="in" aria-label="Acercar">+</button><button data-t3="out" aria-label="Alejar">−</button><button id="t3fp" data-t3="fpv" aria-label="Vista a ras del suelo">👁️</button></div>
   <div class="t3b"><div id="t3tl" hidden><button id="t3pp" data-t3="pp" aria-label="Pausa o seguir">⏸</button><button id="t3cm" data-t3="cm" aria-label="Cámara automática o mi vista">🎥</button><div class="tlw"><input type="range" id="t3sb" min="0" max="1000" step="1" value="0" aria-label="Línea de tiempo"><div id="t3tk"></div></div><span id="t3tt">0:00</span></div><span>Relieve</span><button data-t3="ex" data-ex="1">×1</button><button data-t3="ex" data-ex="1.5">×1,5</button><button data-t3="ex" data-ex="2">×2</button><button id="t3fly" data-t3="fly">▶ Sobrevolar</button><button id="t3rv" data-t3="rv" hidden>🎬 Revivir</button><button id="t3vid" data-t3="vid" hidden>⏺ Video</button></div>
   <div id="t3nav" hidden><span id="t3nIco">⬆️</span><div><b id="t3nTxt"></b><span id="t3nDist"></span></div><div class="t3ns"><div><small>Llegás</small><b id="t3nEta">–</b></div><div><small>Faltan</small><b id="t3nKm">–</b></div><div><small>Tiempo</small><b id="t3nMin">–</b></div></div></div>
-  <div id="t3rel" hidden></div><div id="t3mk" hidden></div>
+  <div id="t3rel" hidden></div><div id="t3mk" hidden></div><div id="t3gh" hidden>👻</div>
   <div class="t3h">Un dedo: mover · dos dedos: acercar y girar · subí o bajá los dos dedos para inclinar</div>
 </div>
 <div id="rtp" hidden></div>
@@ -11724,7 +11726,7 @@ async function open3D(o){
 }
 function close3D(){
   if(T3.recr&&T3.recr.state==='recording'){T3.vc=null;try{T3.recr.ondataavailable=null;T3.recr.onstop=null;T3.recr.stop();}catch(e){errLog(e)}T3.recr=null;}
-  if(T3.rel){T3.rel.go=false;T3.rel=null;}T3.km=0;{const tl=$('#t3tl');if(tl)tl.hidden=true;const h=$('#t3 .t3h');if(h)h.hidden=false;}$('#t3rel').hidden=true;$('#t3mk').hidden=true;
+  if(T3.rel){T3.rel.go=false;T3.rel=null;}T3.km=0;{const tl=$('#t3tl');if(tl)tl.hidden=true;const h=$('#t3 .t3h');if(h)h.hidden=false;}$('#t3rel').hidden=true;$('#t3mk').hidden=true;$('#t3gh').hidden=true;
   T3.live=null;T3.liveBusy=false;{const nv=$('#t3nav');if(nv)nv.hidden=true;}
   T3.on=false;T3.gen++;T3.fly=null;T3.flyPos=null;T3.flyK=0;T3.fpvP=null;T3.fpvY=null;T3.road=null;if(T3.gl&&T3.rvao){T3.gl.deleteVertexArray(T3.rvao);T3.rvao=null;}cancelAnimationFrame(T3.raf);T3.raf=0;
   const gl=T3.gl;if(gl){for(const t of [T3.tex,T3.otex])if(t)gl.deleteTexture(t);T3.tex=T3.otex=null;}
@@ -11900,7 +11902,7 @@ function t3Loop(){
     if(T3.live)t3LiveStep(t);
     if(T3.rel&&T3.rel.go)t3RelStep(t);
     if(lastFix&&Date.now()-T3.ovT>8000&&(T3.lastFixT!==lastFix.t)){T3.lastFixT=lastFix.t;t3Overlay(!!T3.km);}
-    if(T3.dirty){T3.dirty=false;t3Draw();if(T3.rel&&T3.km)t3RelHud();else if(T3.flyPos)t3MkAt(T3.flyPos[0],T3.flyPos[1],T3.flyY);if(T3.vc)t3VidFrame();}
+    if(T3.dirty){T3.dirty=false;t3Draw();if(T3.rel&&T3.km)t3RelHud();else if(T3.flyPos)t3MkAt(T3.flyPos[0],T3.flyPos[1],T3.flyY);if(T3.live)t3GhostAt();if(T3.vc)t3VidFrame();}
     T3.raf=requestAnimationFrame(tick);
   };
   T3.raf=requestAnimationFrame(tick);
@@ -12060,13 +12062,36 @@ function t3RelHud(){
   t3MkAt(n.x,n.z,n.y);
 }
 const t3Icon=R=>R&&R.leg&&R.leg.lab?'⏱️':(ACT[R&&R.act]||ACT.walk)[0];
+/* dónde cae en la pantalla el punto x,z del terreno (null si queda detrás de la cámara) */
+function t3Px(X,Z,h){
+  const M=T3.M;if(!M)return null;
+  const Y=(h!=null?h:t3H(X,Z))*T3.exag+8,cx=M[0]*X+M[4]*Y+M[8]*Z+M[12],cy=M[1]*X+M[5]*Y+M[9]*Z+M[13],cw=M[3]*X+M[7]*Y+M[11]*Z+M[15];
+  if(cw<=0)return null;
+  const r=T3.cv.getBoundingClientRect();
+  return [r.left+(cx/cw*.5+.5)*r.width,r.top+(1-(cy/cw*.5+.5))*r.height];
+}
+/* 👻 dónde va ahora el fantasma del circuito (la mejor pasada), en lat/lon; null si no hay o ya terminó su vuelta. Mismo cálculo que tickHud */
+function ghostPos(){
+  if(!ghost||!ghost.ent||!ghost.ent.gt||!ghost.ent.gt.cur)return null;
+  const now=lastFix?lastFix.t+(Date.now()-lastFixWall):Date.now(),el=now-ghost.ent.gt.cur.start;
+  if(el<0||el>ghost.time+8000)return null;
+  return posAt(ghost.pts,el);
+}
+/* el fantasma en el 3D en vivo: va por el terreno a la altura que le toca, más chico cuanto más lejos */
+function t3GhostAt(){
+  const g=$('#t3gh');if(!g)return;
+  const p=T3.live&&ghostPos(),q=p&&t3XZ(p[0],p[1]),half=T3.N*128*T3.mpp;
+  const s=q&&Math.abs(q[0])<half&&Math.abs(q[1])<half?t3Px(q[0],q[1]):null;
+  if(!s){g.hidden=true;return;}
+  g.hidden=false;g.style.left=s[0]+'px';g.style.top=s[1]+'px';
+  const L=T3.live,dd=L&&L.x!=null?Math.hypot(q[0]-L.x,q[1]-L.z):0;g.style.fontSize=Math.round(Math.max(16,Math.min(34,34-dd/25)))+'px';
+}
 /* pone el marcador (#t3mk) sobre el punto x,z del terreno */
 function t3MkAt(X,Z,h){
-  const mk=$('#t3mk'),M=T3.M;if(!M||!mk)return;
-  const Y=(h!=null?h:t3H(X,Z))*T3.exag+8,cx=M[0]*X+M[4]*Y+M[8]*Z+M[12],cy=M[1]*X+M[5]*Y+M[9]*Z+M[13],cw=M[3]*X+M[7]*Y+M[11]*Z+M[15];
-  if(cw<=0){mk.style.display='none';return;}
-  mk.style.display='';const r=T3.cv.getBoundingClientRect();
-  const px=r.left+(cx/cw*.5+.5)*r.width,py=r.top+(1-(cy/cw*.5+.5))*r.height;
+  const mk=$('#t3mk');if(!T3.M||!mk)return;
+  const s=t3Px(X,Z,h);
+  if(!s){mk.style.display='none';return;}
+  mk.style.display='';const px=s[0],py=s[1];
   mk.style.left=px+'px';mk.style.top=py+'px';
   /* si queda debajo del cartel de datos, no se muestra encima */
   const hb=$('#t3rel');if(hb&&!hb.hidden){const b=hb.getBoundingClientRect();if(px>b.left-15&&px<b.right+15&&py>b.top-15&&py<b.bottom+15)mk.style.display='none';}

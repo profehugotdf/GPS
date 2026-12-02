@@ -70,7 +70,19 @@ async def main():
         box = await ev("(()=>{const r=$('#t3nav').getBoundingClientRect();return {r:r.right,b:r.bottom,w:r.width}})()")
         ok(box['r'] < 780 * 0.62 and box['b'] < 360 * 0.45, 'en horizontal ocupa una esquina (%dx%d)' % (box['r'], box['b']))
 
-        print('5) Cerca del borde se arma otra ventana centrada en vos')
+        print('4b) El fantasma del circuito se ve en el 3D (Hugo, 2-dic)')
+        await ev("""(()=>{const f=lastFix,k=111195;lastFixWall=Date.now();lastFix=Object.assign({},f,{t:10000});
+          const a=(f.brg||0)*Math.PI/180,P=m=>[f.lat+Math.cos(a)*m/k,f.lon+Math.sin(a)*m/(k*Math.cos(f.lat*Math.PI/180))];   // hacia donde vas
+          ghost={pts:[[...P(100),0],[...P(200),20000]],time:20000,ent:{gt:{cur:{start:0}}}};})()""")
+        await pg.wait_for_timeout(500)
+        gh = await ev("(()=>{const g=$('#t3gh'),m=$('#t3mk'),a=g.getBoundingClientRect(),b=m.getBoundingClientRect();return {h:g.hidden,gy:Math.round(a.top+a.height/2),my:Math.round(b.top+b.height/2),gx:Math.round(a.left+a.width/2),mx:Math.round(b.left+b.width/2)}})()")
+        print('   ', gh)
+        ok(not gh['h'] and gh['gy'] < gh['my'] and abs(gh['gx'] - gh['mx']) < 60, 'el 👻 va 150 m adelante: se ve arriba de tu ícono, sobre el camino (%s)' % gh)
+        await ev("ghost=null")
+        await pg.wait_for_timeout(300)
+        ok(await ev("$('#t3gh').hidden"), 'sin fantasma (o ya terminó su vuelta) no se muestra')
+
+
         g0 = await ev("T3.gen")
         await ev("""(()=>{T3.live.re=0;const k=111195;lastFix={lat:-26.96+8000/k,lon:-65.725,t:99,speed:10,brg:0,acc:5};t3LiveFix(lastFix);})()""")
         await pg.wait_for_function("T3.gen>%d" % g0, timeout=30000)

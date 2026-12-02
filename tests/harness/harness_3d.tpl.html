@@ -31,7 +31,7 @@
 #t3 .t3b span{color:#fff;font:700 13px system-ui;text-shadow:0 1px 3px rgba(0,0,0,.7)}
 #t3 #t3fly,#t3 #t3rv{margin-left:auto;background:#F04A1C}
 #t3rel{position:absolute;left:8px;right:8px;top:calc(var(--top) + 60px);background:rgba(14,42,54,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;border-radius:16px;padding:8px 12px;pointer-events:none;margin-right:56px}
-#t3rel[hidden],#t3mk[hidden]{display:none}
+#t3rel[hidden],#t3mk[hidden],#t3gh[hidden]{display:none}#t3gh{position:fixed;transform:translate(-50%,-50%);font-size:30px;pointer-events:none}
 #t3rel .rt{font:600 13px system-ui}#t3rel .rt b{font:800 15px system-ui;margin-right:6px}#t3rel .rt small{opacity:.8}
 #t3rel .rs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 4px;margin-top:4px}
 #t3rel .rs .hr b{color:#FF8A80}#t3rel .rs .pw b{color:#FFD27A}
@@ -42,7 +42,7 @@
   <div class="t3r"><button data-t3="n" aria-label="Norte arriba y vista de arriba"><span id="t3cmp">🧭</span></button><button data-t3="in" aria-label="Acercar">+</button><button data-t3="out" aria-label="Alejar">−</button><button id="t3fp" data-t3="fpv" aria-label="Vista a ras del suelo">👁️</button></div>
   <div class="t3b"><div id="t3tl" hidden><button id="t3pp" data-t3="pp" aria-label="Pausa o seguir">⏸</button><button id="t3cm" data-t3="cm" aria-label="Cámara automática o mi vista">🎥</button><div class="tlw"><input type="range" id="t3sb" min="0" max="1000" step="1" value="0" aria-label="Línea de tiempo"><div id="t3tk"></div></div><span id="t3tt">0:00</span></div><span>Relieve</span><button data-t3="ex" data-ex="1">×1</button><button data-t3="ex" data-ex="1.5">×1,5</button><button data-t3="ex" data-ex="2">×2</button><button id="t3fly" data-t3="fly">▶ Sobrevolar</button><button id="t3rv" data-t3="rv" hidden>🎬 Revivir</button><button id="t3vid" data-t3="vid" hidden>⏺ Video</button></div>
   <div id="t3nav" hidden><span id="t3nIco">⬆️</span><div><b id="t3nTxt"></b><span id="t3nDist"></span></div><div class="t3ns"><div><small>Llegás</small><b id="t3nEta">–</b></div><div><small>Faltan</small><b id="t3nKm">–</b></div><div><small>Tiempo</small><b id="t3nMin">–</b></div></div></div>
-  <div id="t3rel" hidden></div><div id="t3mk" hidden></div>
+  <div id="t3rel" hidden></div><div id="t3mk" hidden></div><div id="t3gh" hidden>👻</div>
   <div class="t3h">Un dedo: mover · dos dedos: acercar y girar · subí o bajá los dos dedos para inclinar</div><script>
 const rad=Math.PI/180,R_EARTH=6371008.8,$=q=>document.querySelector(q),pad2=n=>String(n).padStart(2,'0'),esc=x=>String(x);
 const KV=new Map();const DB={get:async(st,k)=>KV.get(k),put:async(st,k,v)=>KV.set(k,v),has:async(st,k)=>KV.has(k)};
@@ -102,6 +102,18 @@ const MI={foot:'🚶',bike:'🚴',car:'🚗',kayak:'🛶',swim:'🏊'};
 /* 3D en vivo: lo mínimo de la guía (NAV, rumbo, tarjeta) */
 const NAV={on:true,mode:'car',lastRes:null,N:{route:{coords:[],steps:[]},total:1000}};let POS={hdg:0};const updNav=()=>{};
 let shownTrack=null;
+/* fantasma del circuito (lo arma setGhost en la app) */
+let ghost=null,lastFixWall=0;
+function posAt(pts,t){
+  if(!pts||pts.length<2)return null;
+  if(t<=pts[0][2])return [pts[0][0],pts[0][1]];
+  const L=pts.length-1;
+  if(t>=pts[L][2])return [pts[L][0],pts[L][1]];
+  let lo=0,hi=L;
+  while(hi-lo>1){const m=(lo+hi)>>1;if(pts[m][2]<=t)lo=m;else hi=m;}
+  const a=pts[lo],b=pts[hi],f=(t-a[2])/((b[2]-a[2])||1);
+  return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];
+}
 const DSEP=()=>',';
 /*@@SLICE@@*/const trBeg=t=>t.pts[0][2],trEnd=t=>t.pts[t.pts.length-1][2];
 async function showMultiPick(id){
