@@ -56,6 +56,7 @@ App de mapas offline, tracks, puertas tipo RaceChrono, rutas, grupo y guardián,
 - Prueba todo en el teléfono: Brave para Android (Samsung S26 Ultra). Manda capturas o videos de pantalla. En Android no hay herramientas de desarrollador: cualquier diagnóstico tiene que estar **adentro de la app** (una tarjeta o un botón de "copiar").
 - Si Hugo pega código o un prompt que viene de otra conversación, **primero mirá cómo está el repo ahora** y después actuá. No lo apliques a ciegas.
 - **GitHub es la única fuente de verdad.** Arrancá siempre desde lo que está en `main`, nunca desde una copia vieja de otra conversación. Ya pasó: dos versiones de Mi plan se separaron y hubo que unirlas a mano.
+- **Pendientes en Issues de GitHub** (Hugo, 3-dic: "a veces no recuerdo en qué chat te hice peticiones"). Al arrancar, mirar los últimos commits y los issues abiertos de este repo (`gh api repos/profehugotdf/GPS/issues`; si la sesión no tiene acceso, `add_repo` con `access:"push"`). Lo que Hugo pida y no quede terminado en ese momento, o una propuesta que espera su respuesta, se anota como issue con sus palabras (y lo que mostraba la captura, si hubo). El commit que lo resuelve lo cierra con `Closes #N` en el mensaje (GitHub solo entiende la palabra en inglés). Si un pedido toca varias apps: un issue en cada repo, enlazados entre sí. Al terminar, decirle a Hugo qué issues se cerraron y cuáles siguen abiertos.
 
 ## Filosofía de las apps (todas iguales)
 
