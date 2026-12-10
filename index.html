@@ -6597,7 +6597,9 @@ async function onMapTap(e){
   if(e.originalEvent&&e.originalEvent._owned)return;
   /* guiando también se puede tocar un punto: para pasar por ahí o cambiar el destino (Hugo, 13-nov). Volviendo por una huella fija no hay calles que recalcular */
   const guia=NAV.on&&NAV.N&&!NAV.N.route.fixed;
-  if((REC.state!=='idle'&&!guia)||(NAV.on&&!guia)||CAP.on||sheet.classList.contains('open')||!$('#banner').hidden)return;
+  /* grabando con una ruta calculada en pantalla también (Hugo, 10-dic: "en ese estado de pantalla marcar un punto para pasar por…"); grabando sin ruta sigue sin abrir nada, así un toque sin querer no molesta */
+  const conRuta=!!(RT.res&&RT.to&&RT.res[RT.sel]&&!RT.res[RT.sel].err);
+  if((REC.state!=='idle'&&!guia&&!conRuta)||(NAV.on&&!guia)||CAP.on||sheet.classList.contains('open')||!$('#banner').hidden)return;
   const ll={lat:e.latlng.lat,lon:e.latlng.lng};
   PIN={lat:ll.lat,lon:ll.lon,label:'Punto en el mapa'};
   pinLayer.clearLayers();

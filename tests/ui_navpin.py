@@ -50,6 +50,15 @@ async def main():
         await pg.evaluate("endNav()")
         r = await pg.evaluate("""async()=>{const p=T.P(300,100);await onMapTap({latlng:{lat:p[0],lng:p[1]}});const v=id=>!$('#'+id).hidden;return {go:v('pinGo'),nv:v('pinNavVia'),nt:v('pinNavTo')};}""")
         ok(r['go'] and not r['nv'] and not r['nt'], 'sin guía, la tarjeta del punto vuelve a ser la de siempre')
+        # grabando (sin guiar) con la ruta calculada en pantalla: tocar el mapa deja elegir "Pasar por" (Hugo, 10-dic)
+        r = await pg.evaluate("""async()=>{hidePin();lastFix={lat:T.A[0],lon:T.A[1],t:Date.now(),acc:5};
+          RT.from={lat:T.A[0],lon:T.A[1],label:'A'};RT.to={lat:T.B[0],lon:T.B[1],label:'B'};const g=await ensureGraph();await calcRoutes(g);RT.sel='car';
+          const s0=REC.state;REC.state='rec';const p=T.P(300,100);await onMapTap({latlng:{lat:p[0],lng:p[1]}});
+          const v=id=>!$('#'+id).hidden,a={pin:v('pin'),via:v('pinVia'),nv:v('pinNavVia')};hidePin();
+          const r0=RT.res;RT.res=null;await onMapTap({latlng:{lat:p[0],lng:p[1]}});const b=v('pin');RT.res=r0;REC.state=s0;hidePin();return {a,b};}""")
+        print('   ', r)
+        ok(r['a']['pin'] and r['a']['via'] and not r['a']['nv'], 'grabando con la ruta en pantalla: tocar el mapa abre el punto con "↦ Pasar por"')
+        ok(not r['b'], 'grabando sin ruta, un toque en el mapa no abre nada (como antes)')
         ok(not errs, 'sin errores JS: %s' % errs[:2])
         await b.close()
     srv.shutdown()
