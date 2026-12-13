@@ -12512,13 +12512,20 @@ function flDraw(){
      Arranca y termina sola, y guarda el track. Crucero = más de 500 km/h y nivelado 3 minutos (también sirve con la altura
      de la cabina, que se nivela más o menos cuando el avión llega a crucero); si no, a los 40 minutos. */
   const AK=(S.flApprKm||80)*1000,ab=el.querySelector('[data-fl=appr]'),now=Date.now();
-  const autoStart=(why)=>{FL.autoOn=now;FL.prevAct=S.act;S.act='plane';saveS();updActBtn();
+  /* si ya había una grabación andando (Hugo, 12-dic: la había empezado a mano en otra disciplina y la llegada a 200 km nunca arrancó, porque
+     solo arrancaba con la grabación parada): se guarda lo que había —no se pierde nada— y empieza la del vuelo */
+  const autoStart=(why)=>{FL.autoOn=now;
+    if(REC.state!=='idle'){FL.taking=true;const prev=REC.pts.length>1?saveRec('Grabación antes del vuelo '+fmtDate(Date.now())):endRec();
+      prev.then(()=>{FL.taking=false;FL.autoOn=0;autoStart0(why,now);},e=>{FL.taking=false;errLog(e,'No se pudo guardar la grabación anterior',true);FL.autoOn=0;});return;}
+    autoStart0(why,now);};
+  const autoStart0=(why,now)=>{FL.autoOn=now;FL.prevAct=S.act;S.act='plane';saveS();updActBtn();
     startRec().then(()=>{if(REC.state!=='rec')return;
       /* lo de los últimos 40 s (el comienzo de la carrera de despegue) se agrega al principio */
       const pre=FL.hist.filter(h=>h.t>=now-40000&&h.t<now-500).map(h=>[h.lat,h.lon,h.t,10,h.alt==null?null:Math.round(h.alt),0]);
       if(pre.length&&REC.pts.length===0){REC.pts.push(...pre);REC.hr=pre.map(()=>null);for(let k=1;k<pre.length;k++)REC.dist+=hav(pre[k-1],pre[k]);}
       toast(why,6000);try{waPost(why,'');}catch(e){errLog(e)}flDraw();});};
-  const autoEnd=async(nm,msg)=>{FL.dep=FL.dep;FL.auto=null;FL.autoOn=0;FL.lvl=0;FL.slow=0;FL.mv0=null;FL.mvT=0;FL.flew=false;try{await saveRec(nm+' '+fmtDate(Date.now()));}catch(e){errLog(e,'No se pudo guardar el vuelo',true)}toast(msg,7000);try{waPost(msg,'');}catch(e){errLog(e)}
+  const autoEnd=async(nm,msg)=>{if(FL.taking)return;   // mientras se guarda la grabación de antes, no se termina nada
+    FL.dep=FL.dep;FL.auto=null;FL.autoOn=0;FL.lvl=0;FL.slow=0;FL.mv0=null;FL.mvT=0;FL.flew=false;try{await saveRec(nm+' '+fmtDate(Date.now()));}catch(e){errLog(e,'No se pudo guardar el vuelo',true)}toast(msg,7000);try{waPost(msg,'');}catch(e){errLog(e)}
     if(FL.prevAct&&FL.prevAct!=='plane'){S.act=FL.prevAct;saveS();updActBtn();}};
   /* "se empieza a mover": salir de la manga (empuje hacia atrás) o empezar a carretear. Más de 40 m desde donde estaba
      y más de 5 km/h durante 10 s, así el GPS que salta adentro del avión parado no lo dispara */
@@ -12526,7 +12533,7 @@ function flDraw(){
     const away=hav([f.lat,f.lon],[FL.mv0.lat,FL.mv0.lon])>40;FL.mvT=away&&v>1.4?(FL.mvT||now):0;return FL.mvT&&now-FL.mvT>10000;};
   if(FL.auto==='both'&&FL.stage2&&!FL.autoOn){FL.auto='down';}
   if(FL.auto==='gate'||FL.auto==='full'||FL.auto==='both'){
-    if(!FL.autoOn&&REC.state==='idle'){if(moving())autoStart(FL.auto==='full'?'🧳 El avión se empezó a mover: grabando todo el vuelo':'🚶 El avión salió de la manga: grabando hasta crucero');}
+    if(!FL.autoOn&&FL.auto){if(moving())autoStart(FL.auto==='full'?'🧳 El avión se empezó a mover: grabando todo el vuelo':'🚶 El avión salió de la manga: grabando hasta crucero');}
     else if(FL.autoOn&&REC.state!=='idle'){
       if(v>70)FL.flew=true;
       if(FL.auto==='gate'||FL.auto==='both'){FL.lvl=v>139&&(c.vs!=null?Math.abs(c.vs)<60:v>200)?(FL.lvl||now):0;
@@ -12537,13 +12544,13 @@ function flDraw(){
     }
   }
   else if(FL.auto==='up'){
-    if(!FL.autoOn&&REC.state==='idle'&&v>22)autoStart('🛫 Empezó a grabar el despegue');
+    if(!FL.autoOn&&FL.auto&&v>22)autoStart('🛫 Empezó a grabar el despegue');
     else if(FL.autoOn&&REC.state!=='idle'){
       FL.lvl=v>139&&(c.vs!=null?Math.abs(c.vs)<60:v>200)?(FL.lvl||now):0;   // sin altura: crucero = más de 720 km/h
       if((FL.lvl&&now-FL.lvl>180000)||now-FL.autoOn>40*60000)autoEnd('Despegue','🛫 Llegaste a crucero: despegue guardado. Lo ves en Tracks → 🎬 Revivir');
     }
   }else if(FL.auto==='down'){
-    if(!FL.autoOn&&REC.state==='idle'&&dd!=null&&dd<AK)autoStart(`🛬 Empezó a grabar la aproximación: a ${Math.round(dd/1000)} km de ${D.name}`);
+    if(!FL.autoOn&&FL.auto&&dd!=null&&dd<AK)autoStart(`🛬 Empezó a grabar la aproximación: a ${Math.round(dd/1000)} km de ${D.name}`);
     else if(FL.autoOn&&REC.state!=='idle'){
       FL.slow=v!=null&&v<8?(FL.slow||now):0;
       if(FL.slow&&now-FL.slow>60000)autoEnd('Aterrizaje','🛬 En tierra: aproximación y aterrizaje guardados. Lo ves en Tracks → 🎬 Revivir');
@@ -12552,7 +12559,7 @@ function flDraw(){
   else if(FL.auto==='over'&&S.flOver&&f){
     /* 📍 al pasar sobre un lugar: graba mientras estás a menos de R km (Tucumán volando a México, por ejemplo) */
     const O=S.flOver,dO=hav([f.lat,f.lon],[O.lat,O.lon]),R=(O.r||50)*1000;
-    if(!FL.autoOn&&REC.state==='idle'&&dO<R)autoStart(`📍 Pasando sobre ${O.name}: grabando`);
+    if(!FL.autoOn&&FL.auto&&dO<R)autoStart(`📍 Pasando sobre ${O.name}: grabando`);
     else if(FL.autoOn&&REC.state!=='idle'&&dO>R*1.1)autoEnd('Sobre '+O.name,`📍 Ya pasaste ${O.name}: guardado. Lo ves en Tracks → 🎬 Revivir`);
   }
   if(ab&&FL.auto==='over'&&S.flOver){ab.textContent=FL.autoOn?`📍 Grabando sobre ${S.flOver.name}`:`📍 Grabará sobre ${S.flOver.name}${f?' ('+miles(hav([f.lat,f.lon],[S.flOver.lat,S.flOver.lon])/1000)+' km)':''}`;}
@@ -12601,6 +12608,7 @@ document.addEventListener('click',e=>{
         if(x==='over'){flPickOver();return;}
         if((x==='down'||x==='both')&&flDest().def){toast('Primero elegí el destino (📍 Destino): la llegada se detecta cerca de ese aeropuerto',5000);return;}
         if(x==='gate'||x==='full'||x==='both'){FL.auto=x;FL.mv0=lastFix?{lat:lastFix.lat,lon:lastFix.lon}:null;FL.mvT=0;FL.flew=false;closeSheet();flDraw();toast(x==='full'?'🧳 Listo: graba todo el vuelo apenas el avión se mueva':x==='both'?`🛫🛬 Listo: la partida apenas el avión se mueva, y la llegada a ${S.flApprKm||80} km de ${flDest().name}`:'🚶 Listo: empieza a grabar apenas el avión se mueva',4000);return;}
+        if(x!=='off'&&REC.state!=='idle')setTimeout(()=>toast('⏺ Hay una grabación andando: cuando llegue el momento, la guardo como está y empiezo la del vuelo',6000),4500);
         if(x==='up'||x==='down'){FL.auto=x;closeSheet();flDraw();toast(x==='up'?'🛫 Listo: empieza a grabar cuando el avión acelere en la pista':`🛬 Listo: empieza a grabar a ${S.flApprKm||80} km de ${flDest().name}`,4000);}
         else if(x==='off'){FL.auto=null;closeSheet();flDraw();}});
   }
