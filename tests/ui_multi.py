@@ -19,10 +19,10 @@ async def main():
         ok(await ev("MT.legs.length===5&&MT.legs[1].lab==='T1'&&MT.legs[3].lab==='T2'&&!MT.legs[0].lab&&MT.hr.length===MT.pts.length"),'une las 5 etapas, marca T1 y T2 y junta el pulso')
         await ev("open3D({line:MT.pts.map(p=>[p[0],p[1]]),track:MT,relive:true})")
         await pg.wait_for_function("T3.rel&&T3.rel.go",timeout=60000)
-        await ev("T3.rel.dur=12000;T3.rel.t0=null")
+        await ev("T3.rel.dur=30000;T3.rel.t0=null")   # T1 dura 3 min de 224: con 30 s se ve ~400 ms
         seen=set()
-        for k in range(40):
-            await pg.wait_for_timeout(350)
+        for k in range(300):
+            await pg.wait_for_timeout(120)
             t=await ev("[$('#t3mk').textContent,$('#t3rel').innerText.split('\\n')[0]]");seen.add(t[0]+' '+t[1])
             if await ev("T3.rel.done"):break
         print('   visto:',sorted(seen))
