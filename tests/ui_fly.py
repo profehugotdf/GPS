@@ -37,6 +37,14 @@ async def main():
         await pg.evaluate("S.flDest='AEP';FL.hist=[];(()=>{const t0=Date.now()-20000;for(let i=0;i<=20;i++)__ok({coords:{latitude:-34.5592+0.0899-(20-i)*0.0006,longitude:-58.4156,accuracy:6,altitude:560+(20-i)*3,speed:75,heading:180},timestamp:t0+i*1000});})();flDraw()")
         x=await pg.evaluate("document.querySelector('#flt .fx').innerText.replace(/\\n/g,' | ')");print('   aproximación:',x)
         ok('Rampa 3°' in x and ('justo en la rampa' in x or 'alto' in x),'aproximación: compara con la rampa de 3°')
+        # 🧭 la brújula del cuadro de Rumbo (Hugo, 13-dic): flecha girada al rumbo y, con destino, la marca roja
+        cp=await pg.evaluate("""(()=>{const s=document.querySelector('#flt .frb svg');if(!s)return null;const g=s.querySelector('g[transform]'),r=s.getBoundingClientRect();
+          const a=flCompas(90,180),d=new DOMParser().parseFromString(a,'image/svg+xml');const m=d.querySelector('circle[fill="#ff3b30"]');
+          return {rot:g&&g.getAttribute('transform'),w:Math.round(r.width),dx:m&&+m.getAttribute('cx'),dy:m&&+m.getAttribute('cy'),sin:!/<g /.test(flCompas(null,null))};})()""")
+        print('   brújula:',cp)
+        ok(cp and cp['rot'] and cp['rot'].startswith('rotate(') and cp['w']>=50,'el cuadro de Rumbo tiene la brújula con la flecha girada al rumbo')
+        ok(abs(cp['dx']-50)<1 and cp['dy']>85 and cp['sin'],'el destino al sur queda abajo; sin rumbo no hay flecha')
+        await pg.screenshot(path=os.path.join(os.environ.get('RUMBO_BUILD','.'),'fly_compas.png'),clip={'x':0,'y':0,'width':412,'height':420})
         # el menú y el destino quedan por encima del tablero
         await pg.evaluate("document.querySelector('#flt [data-fl=dest]').click()");await pg.wait_for_timeout(400)
         top=await pg.evaluate("(()=>{const r=document.querySelector('#sheet .item').getBoundingClientRect();const e=document.elementFromPoint(r.left+20,r.top+10);return !!e.closest('#sheet')})()")
