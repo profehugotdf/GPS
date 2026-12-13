@@ -45,6 +45,16 @@ async def main():
         ok(cp and cp['rot'] and cp['rot'].startswith('rotate(') and cp['w']>=50,'el cuadro de Rumbo tiene la brújula con la flecha girada al rumbo')
         ok(abs(cp['dx']-50)<1 and cp['dy']>85 and cp['sin'],'el destino al sur queda abajo; sin rumbo no hay flecha')
         await pg.screenshot(path=os.path.join(os.environ.get('RUMBO_BUILD','.'),'fly_compas.png'),clip={'x':0,'y':0,'width':412,'height':420})
+        # 🧭 un toque en el cuadro de Rumbo: rumbo arriba (la flecha para arriba y el N girado) y otro toque, norte arriba
+        ru=await pg.evaluate("""async()=>{document.querySelector('#flt .frb').click();await new Promise(r=>setTimeout(r,100));
+          const s=document.querySelector('#flt .frb svg'),g=s.querySelector('g[transform]'),n=s.querySelector('text');
+          const r={up:s.dataset.up,set:S.flCmp,rot:g&&g.getAttribute('transform'),nx:+n.getAttribute('x'),txt:document.querySelector('#flt .frb').innerText};
+          const a=new DOMParser().parseFromString(flCompas(90,180,'rumbo'),'image/svg+xml'),m=a.querySelector('circle[fill="#ff3b30"]');r.dx=+m.getAttribute('cx');r.dy=+m.getAttribute('cy');
+          document.querySelector('#flt .frb').click();await new Promise(q=>setTimeout(q,100));r.up2=document.querySelector('#flt .frb svg').dataset.up;r.set2=S.flCmp;return r;}""")
+        print('   rumbo arriba:',ru)
+        ok(ru['up']=='rumbo' and ru['set']=='rumbo' and ru['rot']=='rotate(0 50 50)' and 'rumbo arriba' in ru['txt'],'un toque pone rumbo arriba: la flecha queda para arriba')
+        ok(ru['dx']>85 and abs(ru['dy']-50)<1,'rumbo arriba yendo al este: el destino al sur queda a la derecha')
+        ok(ru['up2']=='norte' and ru['set2']=='norte','otro toque vuelve a norte arriba (y se recuerda)')
         # destino afuera de Argentina, con el buscador (Hugo, 13-dic: Ciudad de México)
         mx=await pg.evaluate("""async()=>{const d0=S.flDest;document.querySelector('#flt [data-fl=dest]').click();await new Promise(r=>setTimeout(r,300));
           const q=$('#fdq');q.value='mexico';q.dispatchEvent(new Event('input'));const vis=[...document.querySelectorAll('#fdl .item')].filter(i=>i.style.display!=='none').map(i=>i.dataset.k);

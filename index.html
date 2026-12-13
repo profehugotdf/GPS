@@ -325,7 +325,7 @@ body.flOn #hud,body.flOn #pill{display:none}
 #flt .fb{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
 #flt .old b{opacity:.45}
 /* 🧭 brújula chica en el cuadro de Rumbo (Hugo, 13-dic): norte arriba, la flecha es hacia donde va el avión y el 📍 rojo, el destino */
-#flt .fg .frb{position:relative;padding-right:76px}#flt .fg .frb svg{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:66px;height:66px}
+#flt .fg .frb{position:relative;padding-right:76px;cursor:pointer}#flt .fg .frb svg{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:66px;height:66px}
 #t3 .t3bar{position:absolute;left:8px;right:8px;top:calc(var(--top) + 8px);display:flex;align-items:center;gap:10px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7);pointer-events:none}
 #t3 .t3bar b{font:800 18px system-ui}#t3 .t3bar span{font:600 13px system-ui;flex:1}
 #t3 button{pointer-events:auto;border:0;border-radius:22px;background:rgba(14,42,54,.82);color:#fff;font:700 16px system-ui;min-width:44px;height:44px;padding:0 12px;box-shadow:0 1px 6px rgba(0,0,0,.35)}
@@ -12415,14 +12415,17 @@ const FL_CITY=[['Ushuaia',-54.80,-68.30],['Tolhuin',-54.51,-67.20],['Río Grande
   ['Montevideo',-34.90,-56.16],['Colonia',-34.47,-57.84],['Santiago de Chile',-33.45,-70.67],['Punta Arenas',-53.16,-70.91],['Puerto Natales',-51.73,-72.51],
   ['Puerto Williams',-54.93,-67.61],['Coyhaique',-45.57,-72.07],['Puerto Montt',-41.47,-72.94]];
 const FL={on:false,t0:0,hist:[],dist:0,maxAlt:null,maxV:0,last:null,tm:0};
-/* 🧭 brújula chica: norte arriba, la flecha amarilla es el rumbo (hacia donde va) y la marca roja, hacia dónde queda el destino. Pura: devuelve el SVG */
-function flCompas(brg,dst){
+/* 🧭 brújula chica: la flecha amarilla es el rumbo (hacia donde va) y la marca roja, hacia dónde queda el destino. Pura: devuelve el SVG.
+   arriba = 'rumbo' (Hugo, 13-dic: "que se cambie con un toque: rumbo arriba o norte arriba"): gira la rosa para que la flecha
+   quede siempre para arriba; sin rumbo conocido queda norte arriba. Por defecto, norte arriba. */
+function flCompas(brg,dst,arriba){
   const ok=v=>v!=null&&!isNaN(v),t=(a,r)=>[50+r*Math.sin(a*rad),50-r*Math.cos(a*rad)].map(n=>n.toFixed(1)).join(' ');
-  let ticks='';for(let a=0;a<360;a+=30)ticks+=`<path d="M${t(a,44)}L${t(a,a%90?39:35)}" stroke="#9fb6c6" stroke-width="${a%90?2:3}"/>`;
-  return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="rgba(0,0,0,.25)" stroke="#9fb6c6" stroke-width="2"/>${ticks}
-    <text x="50" y="27" text-anchor="middle" font-size="15" font-weight="800" fill="#ff6b5b" font-family="system-ui">N</text>
-    ${ok(dst)?`<circle cx="${t(dst,40).split(' ')[0]}" cy="${t(dst,40).split(' ')[1]}" r="6" fill="#ff3b30" stroke="#fff" stroke-width="2"/>`:''}
-    ${ok(brg)?`<g transform="rotate(${((brg%360)+360)%360} 50 50)"><path d="M50 14L61 58L50 51L39 58Z" fill="#ffd34d" stroke="#0e2a36" stroke-width="2" stroke-linejoin="round"/><path d="M50 51L56 76L50 72L44 76Z" fill="#9fb6c6"/></g>`:''}</svg>`;
+  const rot=arriba==='rumbo'&&ok(brg)?-(((brg%360)+360)%360):0,nP=t(rot,31).split(' ');
+  let ticks='';for(let a=0;a<360;a+=30)ticks+=`<path d="M${t(a+rot,44)}L${t(a+rot,a%90?39:35)}" stroke="#9fb6c6" stroke-width="${a%90?2:3}"/>`;
+  return `<svg viewBox="0 0 100 100" aria-hidden="true" data-up="${rot?'rumbo':'norte'}"><circle cx="50" cy="50" r="46" fill="rgba(0,0,0,.25)" stroke="#9fb6c6" stroke-width="2"/>${ticks}
+    <text x="${nP[0]}" y="${(+nP[1]+5.5).toFixed(1)}" text-anchor="middle" font-size="15" font-weight="800" fill="#ff6b5b" font-family="system-ui">N</text>
+    ${ok(dst)?`<circle cx="${t(dst+rot,40).split(' ')[0]}" cy="${t(dst+rot,40).split(' ')[1]}" r="6" fill="#ff3b30" stroke="#fff" stroke-width="2"/>`:''}
+    ${ok(brg)?`<g transform="rotate(${rot?0:((brg%360)+360)%360} 50 50)"><path d="M50 14L61 58L50 51L39 58Z" fill="#ffd34d" stroke="#0e2a36" stroke-width="2" stroke-linejoin="round"/><path d="M50 51L56 76L50 72L44 76Z" fill="#9fb6c6"/></g>`:''}</svg>`;
 }
 const card8=b=>['N','NE','E','SE','S','SO','O','NO'][Math.round(((b%360)+360)%360/45)%8];
 function flDest(){
@@ -12496,7 +12499,7 @@ function flDraw(){
   el.querySelector('.fg').innerHTML=`
     <div class="${old?'old':''}"><small>${altBad?'Altura del avión':'Altura GPS'}</small><b>${alt!=null?miles(Math.round(alt))+'<i>m</i>':'—'}</b><small>${alt!=null?(altBad?(altNote.startsWith('por el vuelo')?`✈️ ${altNote}`:`⚠️ ${altNote}`):cabin?`⚠️ es la de la cabina · real ≈ ${miles(Math.round(estA/100)*100)} m`:miles(Math.round(alt*3.2808/10)*10)+' ft'):'esperando la altura'}</small></div>
     <div class="${old?'old':''}"><small>Velocidad (sobre el suelo)</small><b>${v!=null?Math.round(v*3.6)+'<i>km/h</i>':'—'}</b><small>${v!=null?Math.round(v*1.94384)+' nudos':''}</small></div>
-    <div class="frb ${old?'old':''}">${flCompas(c.brg,f&&!D.def?bearingTo([f.lat,f.lon],[D.lat,D.lon]):null)}<small>Rumbo</small><b>${c.brg!=null&&!isNaN(c.brg)?Math.round((c.brg+360)%360)+'°<i>'+card8(c.brg)+'</i>':'—'}</b><small>hacia donde va el avión</small></div>
+    <div class="frb ${old?'old':''}" data-fl="cmp">${flCompas(c.brg,f&&!D.def?bearingTo([f.lat,f.lon],[D.lat,D.lon]):null,S.flCmp)}<small>Rumbo</small><b>${c.brg!=null&&!isNaN(c.brg)?Math.round((c.brg+360)%360)+'°<i>'+card8(c.brg)+'</i>':'—'}</b><small>${S.flCmp==='rumbo'?'🧭 rumbo arriba':'🧭 norte arriba'} · tocá</small></div>
     <div class="${old?'old':''}"><small>Vertical (m/min)</small><b style="font-size:24px">${vsTxt}</b><small>${c.vs!=null&&Math.abs(c.vs)>=60?(c.vs>0?'subiendo':'bajando'):''}</small></div>`;
   el.querySelector('.fw').innerHTML=`${f?flBelow(f):'Buscando GPS… (en la ventanilla anda mejor)'}<br>
     ${D.def?'✈️ <b>Tocá 📍 Destino</b> para elegir a dónde volás':`✈️ <b>${esc(D.name)}</b>: ${dd!=null?(dd>=100000?miles(dd/1000)+' km':fmtD(dd)):'—'}${eta?` · llegás ${hhmm(eta)}`:''}`}<br>
@@ -12605,6 +12608,7 @@ function flStop(){
 document.addEventListener('click',e=>{
   const b=e.target.closest('#flt [data-fl]');if(!b)return;const a=b.dataset.fl;
   if(a==='x')flStop();
+  else if(a==='cmp'){S.flCmp=S.flCmp==='rumbo'?'norte':'rumbo';saveS();flDraw();toast(S.flCmp==='rumbo'?'🧭 Rumbo arriba':'🧭 Norte arriba',1500);}
   else if(a==='min'){S.flMin=!S.flMin;saveS();$('#flt').classList.toggle('min',S.flMin);b.textContent=S.flMin?'▾':'▴';}
   else if(a==='appr'){
     if(FL.autoOn){toast('Ya está grabando esa parte: termina sola',3000);return;}
