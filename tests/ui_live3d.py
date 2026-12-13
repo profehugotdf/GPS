@@ -78,7 +78,7 @@ async def main():
         gh = await ev("(()=>{const g=$('#t3gh'),m=$('#t3mk'),a=g.getBoundingClientRect(),b=m.getBoundingClientRect();return {h:g.hidden,gy:Math.round(a.top+a.height/2),my:Math.round(b.top+b.height/2),gx:Math.round(a.left+a.width/2),mx:Math.round(b.left+b.width/2)}})()")
         print('   ', gh)
         ok(not gh['h'] and gh['gy'] < gh['my'] and abs(gh['gx'] - gh['mx']) < 60, 'el 👻 va 150 m adelante: se ve arriba de tu ícono, sobre el camino (%s)' % gh)
-        await ev("ghost=null")
+        await ev("ghost=null;t3GhostAt()")   # sin esperar el próximo cuadro: en la compu de GitHub el dibujo va más lento
         await pg.wait_for_timeout(300)
         ok(await ev("$('#t3gh').hidden"), 'sin fantasma (o ya terminó su vuelta) no se muestra')
 
