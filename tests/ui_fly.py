@@ -45,6 +45,12 @@ async def main():
         ok(cp and cp['rot'] and cp['rot'].startswith('rotate(') and cp['w']>=50,'el cuadro de Rumbo tiene la brújula con la flecha girada al rumbo')
         ok(abs(cp['dx']-50)<1 and cp['dy']>85 and cp['sin'],'el destino al sur queda abajo; sin rumbo no hay flecha')
         await pg.screenshot(path=os.path.join(os.environ.get('RUMBO_BUILD','.'),'fly_compas.png'),clip={'x':0,'y':0,'width':412,'height':420})
+        # destino afuera de Argentina, con el buscador (Hugo, 13-dic: Ciudad de México)
+        mx=await pg.evaluate("""async()=>{const d0=S.flDest;document.querySelector('#flt [data-fl=dest]').click();await new Promise(r=>setTimeout(r,300));
+          const q=$('#fdq');q.value='mexico';q.dispatchEvent(new Event('input'));const vis=[...document.querySelectorAll('#fdl .item')].filter(i=>i.style.display!=='none').map(i=>i.dataset.k);
+          document.querySelector('#fdl [data-k=MEX]').click();await new Promise(r=>setTimeout(r,200));const D=flDest();S.flDest=d0;saveS();flDraw();return {vis,name:D.name,elev:D.elev};}""")
+        print('   México:',mx)
+        ok(mx['vis']==['MEX'] and mx['name']=='Ciudad de México' and mx['elev']==2230,'se busca "mexico" (sin tilde) y queda Ciudad de México como destino')
         # el menú y el destino quedan por encima del tablero
         await pg.evaluate("document.querySelector('#flt [data-fl=dest]').click()");await pg.wait_for_timeout(400)
         top=await pg.evaluate("(()=>{const r=document.querySelector('#sheet .item').getBoundingClientRect();const e=document.elementFromPoint(r.left+20,r.top+10);return !!e.closest('#sheet')})()")
