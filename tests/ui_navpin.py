@@ -33,6 +33,13 @@ async def main():
         print('   ', r)
         ok(r['on'] and r['via'] and 780 <= r['d'] <= 820 and r['dest'] == 'B', 'Pasar por acá: la guía sigue al mismo destino pero por el Rodeo (%d m)' % r['d'])
         ok('Pasando por' in r['dijo'], 'lo dice en voz alta y actualiza la tarjeta (%s)' % r['km'])
+        # 🚗 la velocidad a la que vas, en la tarjeta (Hugo, 13-dic)
+        sp = await pg.evaluate("""async()=>{const p=T.P(0,0);navOnFix({lat:p[0],lon:p[1],acc:5,t:Date.now(),speed:16.7});const a=$('#nvSp').textContent;
+          NAV.spT=Date.now()-11000;navSpUpd();const b=$('#nvSp').textContent;navOnFix({lat:p[0],lon:p[1],acc:5,t:Date.now(),speed:16.7});
+          const r=$('#nvSp').getBoundingClientRect(),c=$('#nav').getBoundingClientRect();return {a,b,ok:r.right<=c.right+1&&r.width>30};}""")
+        print('   ', sp)
+        ok(sp['a'] == '60km/h' and sp['b'] == '–' and sp['ok'], 'la tarjeta de Guiarme dice a qué velocidad vas (60 km/h) y una raya si el GPS no da nada hace rato')
+        await pg.screenshot(path=os.path.join(os.environ.get('RUMBO_BUILD','.'),'nav_vel.png'),clip={'x':0,'y':0,'width':412,'height':260})
         # te salís de la ruta: el recálculo sigue pasando por el punto; al pasar por él, se olvida
         r = await pg.evaluate("""async()=>{NAV.lastRecalc=0;const p=T.P(0,40);await navRecalc({lat:p[0],lon:p[1]});const d1=Math.round(NAV.N.route.dist),v1=!!NAV.via;
           const q=T.P(300,100);navOnFix({lat:q[0],lon:q[1],acc:5,t:Date.now(),speed:5});return {d1,v1,v2:!!NAV.via};}""")

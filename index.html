@@ -161,11 +161,12 @@ input[type=range]{width:100%;height:36px}
 .nvt span{font:700 22px var(--num)}
 .nvr{display:flex;justify-content:space-between;font-size:13px;opacity:.85;margin:6px 0}
 /* Guiarme: llegada, distancia y tiempo, grandes y a golpe de vista; los botones, finitos (tocar la indicación los esconde) */
-.nvs{display:grid;grid-template-columns:1fr 1fr 1fr;margin:4px 0 6px;border-top:1px solid rgba(255,255,255,.25);border-bottom:1px solid rgba(255,255,255,.25)}
+.nvs{display:grid;grid-template-columns:1fr 1.15fr 1fr 1fr;margin:4px 0 6px;border-top:1px solid rgba(255,255,255,.25);border-bottom:1px solid rgba(255,255,255,.25)}
 .nvs>div{padding:3px 4px;text-align:center}
 .nvs>div+div{border-left:1px solid rgba(255,255,255,.2)}
 .nvs small{display:block;font:600 10.5px system-ui;opacity:.8;letter-spacing:.04em;text-transform:uppercase}
-.nvs b{display:block;font:800 26px var(--num);line-height:1.1;font-variant-numeric:tabular-nums}
+.nvs b{display:block;font:800 clamp(18px,5.6vw,26px) var(--num);line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.nvs b i{font:700 .55em system-ui;font-style:normal;opacity:.85;margin-left:2px}   /* la unidad de la velocidad, chica */
 #nav .nvb button{min-height:36px}
 #nav .nvb #nvEnd{flex:1.5}
 #nav.min .nvb{display:none}
@@ -336,11 +337,12 @@ body.flOn #hud,body.flOn #pill{display:none}
 #t3 #t3nDist{font:800 20px var(--num)}
 #t3 #t3nav small{flex-basis:100%;opacity:.85;font-size:12.5px}
 /* llegada, lo que falta y el tiempo, grandes como en la tarjeta de Guiarme (Hugo, 20-nov: "más visible mientras voy manejando") */
-#t3 #t3nav .t3ns{flex-basis:100%;display:grid;grid-template-columns:1fr 1fr 1fr;border-top:1px solid rgba(255,255,255,.25);padding-top:4px}
+#t3 #t3nav .t3ns{flex-basis:100%;display:grid;grid-template-columns:1fr 1.15fr 1fr 1fr;border-top:1px solid rgba(255,255,255,.25);padding-top:4px}
 #t3 #t3nav .t3ns>div{text-align:center;padding:0 4px;min-width:0}
 #t3 #t3nav .t3ns>div+div{border-left:1px solid rgba(255,255,255,.2)}
 #t3 #t3nav .t3ns small{display:block;flex-basis:auto;font:600 10.5px system-ui;opacity:.8;letter-spacing:.04em;text-transform:uppercase}
-#t3 #t3nav .t3ns b{display:block;font:800 clamp(18px,5.3vw,26px) var(--num);line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+#t3 #t3nav .t3ns b i{font:700 .55em system-ui;font-style:normal;opacity:.85;margin-left:2px}
+#t3 #t3nav .t3ns b{display:block;font:800 clamp(16px,4.6vw,26px) var(--num);line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
 #t3 #t3nav{width:calc(100% - 92px);max-width:470px;flex-wrap:wrap}#t3 #t3nav>div:not(.t3ns){flex:1;min-width:0}
 #t3 .t3r{position:absolute;right:10px;top:calc(var(--top) + 70px);display:flex;flex-direction:column;gap:8px}
 #t3 #t3cmp{display:inline-block;transition:transform .15s}
@@ -643,7 +645,7 @@ body.night #perim .nvb button{background:#E4EDEF;color:#0E2A36}
 <div id="pill" onclick="showGnss()" role="button" title="Estado del GPS"><i></i><span>Buscando GPS…</span></div>
 <div id="nav" hidden>
   <div class="nvm"><span id="nvIco">⬆️</span><div class="nvt"><b id="nvTxt"></b><span id="nvDist"></span></div></div>
-  <div class="nvs"><div><small>Llegás</small><b id="nvEta">–</b></div><div><small>Faltan</small><b id="nvKm">–</b></div><div><small>Tiempo</small><b id="nvMin">–</b></div></div>
+  <div class="nvs"><div><small>Llegás</small><b id="nvEta">–</b></div><div><small>Faltan</small><b id="nvKm">–</b></div><div><small>Tiempo</small><b id="nvMin">–</b></div><div><small>Vas a</small><b id="nvSp">–</b></div></div>
   <div class="nvb"><button id="nvMute" title="Voz" aria-label="Voz">🔊</button><button id="nvPozo" title="Marcar un pozo" aria-label="Marcar un pozo">🕳️</button><button id="nvLomo" title="Marcar un lomo de burro" aria-label="Marcar un lomo">🚧</button><button id="nv3d" title="Ver en 3D" aria-label="Ver en 3D">🏔️ 3D</button><button id="nvEnd">Terminar</button></div>
 </div>
 <div id="rvbar" hidden><b>🌧️ Radar</b> <span id="rvT"></span><button id="rvPrev" aria-label="Antes">◀</button><button id="rvNext" aria-label="Después">▶</button><button id="rvCov" title="Cobertura del radar">🗺️</button><button id="rvX" aria-label="Quitar">✕</button></div>
@@ -756,7 +758,7 @@ body.night #perim .nvb button{background:#E4EDEF;color:#0E2A36}
   <div class="t3bar"><button data-t3="x" aria-label="Cerrar 3D">✕</button><b>🏔️ 3D</b><span id="t3msg"></span></div>
   <div class="t3r"><button data-t3="n" aria-label="Norte arriba y vista de arriba"><span id="t3cmp">🧭</span></button><button data-t3="in" aria-label="Acercar">+</button><button data-t3="out" aria-label="Alejar">−</button><button id="t3fp" data-t3="fpv" aria-label="Vista a ras del suelo">👁️</button></div>
   <div class="t3b"><div id="t3tl" hidden><button id="t3pp" data-t3="pp" aria-label="Pausa o seguir">⏸</button><button id="t3cm" data-t3="cm" aria-label="Cámara automática o mi vista">🎥</button><div class="tlw"><input type="range" id="t3sb" min="0" max="1000" step="1" value="0" aria-label="Línea de tiempo"><div id="t3tk"></div></div><span id="t3tt">0:00</span></div><span>Relieve</span><button data-t3="ex" data-ex="1">×1</button><button data-t3="ex" data-ex="1.5">×1,5</button><button data-t3="ex" data-ex="2">×2</button><button id="t3fly" data-t3="fly">▶ Sobrevolar</button><button id="t3rv" data-t3="rv" hidden>🎬 Revivir</button><button id="t3vid" data-t3="vid" hidden>⏺ Video</button></div>
-  <div id="t3nav" hidden><span id="t3nIco">⬆️</span><div><b id="t3nTxt"></b><span id="t3nDist"></span></div><div class="t3ns"><div><small>Llegás</small><b id="t3nEta">–</b></div><div><small>Faltan</small><b id="t3nKm">–</b></div><div><small>Tiempo</small><b id="t3nMin">–</b></div></div></div>
+  <div id="t3nav" hidden><span id="t3nIco">⬆️</span><div><b id="t3nTxt"></b><span id="t3nDist"></span></div><div class="t3ns"><div><small>Llegás</small><b id="t3nEta">–</b></div><div><small>Faltan</small><b id="t3nKm">–</b></div><div><small>Tiempo</small><b id="t3nMin">–</b></div><div><small>Vas a</small><b id="t3nSp">–</b></div></div></div>
   <div id="t3rel" hidden></div><div id="t3mk" hidden></div><div id="t3gh" hidden>👻</div>
   <div class="t3h">Un dedo: mover · dos dedos: acercar y girar · subí o bajá los dos dedos para inclinar</div>
 </div>
@@ -5872,6 +5874,13 @@ async function startNav(){
   const s1=r.steps[1]||r.steps[0];
   updNav({next:{step:s1,dist:s1.at},rem:NAV.N.total});
 }
+/* 🚗 velocidad a la que vas, en la tarjeta de Guiarme (Hugo, 13-dic: "quisiera ver la velocidad de circulación en este modo").
+   Del GPS (o calculada entre posiciones), suavizada; sin dato hace más de 10 s, una raya */
+function navSpTxt(){
+  const v=NAV.spS,ok=v!=null&&NAV.spT&&Date.now()-NAV.spT<10000;
+  return ok?Math.round(v*3.6)+'<i>km/h</i>':'–';
+}
+function navSpUpd(){const t=navSpTxt();$('#nvSp').innerHTML=t;const e=$('#t3nSp');if(e)e.innerHTML=t;}
 function updNav(res){
   const st=res.next.step,N=NAV.N,left=N.route.time*(res.rem/Math.max(1,N.total));
   $('#nvIco').textContent=st.ico;
@@ -5880,6 +5889,7 @@ function updNav(res){
   $('#nvEta').textContent=hhmm(Date.now()+left*1000);
   $('#nvKm').textContent=fmtD(res.rem);
   $('#nvMin').textContent=fmtDur(left);
+  navSpUpd();
   $('#nvMute').textContent=S.voice?'🔊':'🔇';
   NAV.lastRes=res;
   if(T3.live){$('#t3nIco').textContent=st.ico;$('#t3nTxt').textContent=st.text;$('#t3nDist').textContent=st.kind==='end'?fmtD(res.rem):'en '+fmtD(res.next.dist);$('#t3nEta').textContent=hhmm(Date.now()+left*1000);$('#t3nKm').textContent=fmtD(res.rem);$('#t3nMin').textContent=fmtDur(left);}
@@ -5888,6 +5898,7 @@ function navOnFix(f){
   if(!NAV.on||!NAV.N||f.acc>60)return;
   const sp=f.speed!=null?f.speed:(NAV.prev?hav([NAV.prev.lat,NAV.prev.lon],[f.lat,f.lon])/Math.max(1,(f.t-NAV.prev.t)/1000):0);
   NAV.prev=f;
+  if(sp!=null&&isFinite(sp)&&sp<120){NAV.spS=NAV.spS==null||!NAV.spT||Date.now()-NAV.spT>10000?sp:NAV.spS*.5+sp*.5;NAV.spT=Date.now();}
   if(NAV.via&&hav([f.lat,f.lon],[NAV.via.lat,NAV.via.lon])<40)NAV.via=null;   // ya pasaste por el punto elegido: si hay que recalcular, va directo al destino
   const res=navTick(NAV.N,{lat:f.lat,lon:f.lon,speed:sp});
   if(res.off){navRecalc(f);return;}
@@ -5925,11 +5936,11 @@ function updNavTop(){
   const ref=hud.classList.contains('on')?hud:pill;
   document.documentElement.style.setProperty('--navtop',Math.round(ref.getBoundingClientRect().bottom+6)+'px');
 }
-setInterval(()=>{if(NAV.on)updNavTop();},700);
+setInterval(()=>{if(NAV.on){updNavTop();navSpUpd();}},700);
 function endNav(){
   if(!NAV.on)return;
   if(T3.live)close3D();
-  NAV.on=false;NAV.N=null;NAV.via=null;clearTimeout(NAV.endT);NAV.endT=null;rtPanel();
+  NAV.on=false;NAV.N=null;NAV.via=null;NAV.spS=null;NAV.spT=0;clearTimeout(NAV.endT);NAV.endT=null;rtPanel();
   $('#nav').hidden=true;
   keepAwake(REC.state!=='idle'&&S.keepAwake);
   if(REC.state==='idle'){setFollow(false);startWatch(SH.on,'Compartiendo tu posición');}
