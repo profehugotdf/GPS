@@ -75,6 +75,11 @@ async def main():
           const a=(f.brg||0)*Math.PI/180,P=m=>[f.lat+Math.cos(a)*m/k,f.lon+Math.sin(a)*m/(k*Math.cos(f.lat*Math.PI/180))];   // hacia donde vas
           ghost={pts:[[...P(100),0],[...P(200),20000]],time:20000,ent:{gt:{cur:{start:0}}}};})()""")
         await pg.wait_for_timeout(500)
+        # en la compu de GitHub el dibujo va lento y puede entrar otro fix del GPS de mentira: se vuelve a poner y se dibuja a mano
+        for _ in range(10):
+            vis = await ev("""(()=>{const f=lastFix;lastFixWall=Date.now();if(f.t!==10000)lastFix=Object.assign({},f,{t:10000});t3GhostAt();return !$('#t3gh').hidden})()""")
+            if vis: break
+            await pg.wait_for_timeout(300)
         gh = await ev("(()=>{const g=$('#t3gh'),m=$('#t3mk'),a=g.getBoundingClientRect(),b=m.getBoundingClientRect();return {h:g.hidden,gy:Math.round(a.top+a.height/2),my:Math.round(b.top+b.height/2),gx:Math.round(a.left+a.width/2),mx:Math.round(b.left+b.width/2)}})()")
         print('   ', gh)
         ok(not gh['h'] and gh['gy'] < gh['my'] and abs(gh['gx'] - gh['mx']) < 60, 'el 👻 va 150 m adelante: se ve arriba de tu ícono, sobre el camino (%s)' % gh)
