@@ -55,6 +55,14 @@ async def main():
         ok(c['set'] == 'rumbo' and c['up3'] == 'rumbo' and c['rot3'] == 'rotate(0.0 50 50)' and not c['min'], 'un toque: rumbo arriba (la flecha para arriba) sin achicar la tarjeta')
         ok(c['set2'] == 'norte', 'otro toque: norte arriba')
         await pg.screenshot(path=os.path.join(os.environ.get('RUMBO_BUILD','.'),'nav_cmp.png'),clip={'x':0,'y':0,'width':412,'height':260})
+        # 📍 siguiendo la posición: el punto va al centro de lo libre (debajo de la tarjeta de Guiarme, arriba del dock) y sin cambiar el zoom
+        c = await pg.evaluate("""async()=>{const F=freeArea(),m=$('#map').getBoundingClientRect(),n=$('#nav').getBoundingClientRect(),d=$('#dock').getBoundingClientRect();
+          const llamadas=[];const c0=centerMe;centerMe=(ll,z)=>{llamadas.push(z===undefined?'sin zoom':z);};$('#fLoc').click();centerMe=c0;
+          return {top:Math.round(F.top),bot:Math.round(F.bot),dy:F.dy,navB:Math.round(n.bottom),dockT:Math.round(d.top),mT:Math.round(m.top),mB:Math.round(m.bottom),llamadas};}""")
+        print('   centro libre:', c)
+        ok(abs(c['top'] - c['navB']) <= 1 and abs(c['bot'] - c['dockT']) <= 1, 'lo libre va de abajo de la tarjeta de Guiarme (%d) al dock (%d)' % (c['top'], c['bot']))
+        ok(abs(c['dy'] - ((c['top'] + c['bot']) / 2 - (c['mT'] + c['mB']) / 2)) <= 1 and c['dy'] > 20, 'el punto va %d px más abajo que el centro del mapa, en el medio de lo libre' % c['dy'])
+        ok(c['llamadas'] == ['sin zoom'], 'el botón de centrar no cambia el zoom')
         # te salís de la ruta: el recálculo sigue pasando por el punto; al pasar por él, se olvida
         r = await pg.evaluate("""async()=>{NAV.lastRecalc=0;const p=T.P(0,40);await navRecalc({lat:p[0],lon:p[1]});const d1=Math.round(NAV.N.route.dist),v1=!!NAV.via;
           const q=T.P(300,100);navOnFix({lat:q[0],lon:q[1],acc:5,t:Date.now(),speed:5});return {d1,v1,v2:!!NAV.via};}""")

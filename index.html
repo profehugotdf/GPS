@@ -3615,6 +3615,33 @@ sBody.addEventListener('input',e=>{if(e.target.type==='range'&&onChg)onChg(e.tar
 let lastFix=null,lastFixWall=0,posMk=null,accC=null,centered=false,follow=false,watch=null;
 const fixHist=[];
 function setFollow(v){follow=v;$('#fLoc').classList.toggle('on',v);}
+/* 📍 Siguiendo tu posición, el punto azul va al centro de lo que se ve del mapa libre de paneles (Hugo, 14-dic: con la tarjeta
+   de Guiarme y el panel de grabación arriba quedaba tapado o pegado a la tarjeta). Paneles anchos (más de la mitad del ancho)
+   que están arriba suben el techo; los de abajo (dock, tarjeta de ruta) bajan el piso. Solo se corre en vertical. */
+const FREE_IDS=['hud','pill','nav','banner','netpill','rvbar','fol','grp','flt','rtp','tgt','pin','meas','rplan','trace','gate','cap','dock'];
+function freeArea(){
+  const m=document.getElementById('map').getBoundingClientRect();let top=m.top,bot=m.bottom;
+  for(const id of FREE_IDS){
+    const e=document.getElementById(id);if(!e||e.hidden||!e.getClientRects().length)continue;
+    const cs=getComputedStyle(e);if(cs.display==='none'||cs.visibility==='hidden'||cs.position==='static'&&id!=='dock')continue;
+    if(id==='hud'&&!e.classList.contains('on'))continue;
+    const r=e.getBoundingClientRect();if(r.width<m.width*.5||r.height<4||r.bottom<=m.top||r.top>=m.bottom)continue;
+    if((r.top+r.bottom)/2<(m.top+m.bottom)/2)top=Math.max(top,r.bottom);else bot=Math.min(bot,r.top);
+  }
+  if(bot-top<120)return {top:m.top,bot:m.bottom,dy:0};
+  return {top,bot,dy:Math.round((top+bot)/2-(m.top+m.bottom)/2)};   // cuánto más abajo que el centro del mapa va el punto
+}
+/* el centro del mapa para que ll quede en el centro libre (con el mapa girado también: se mide en la pantalla) */
+function meCenter(ll){
+  const dy=freeArea().dy;if(!dy)return L.latLng(ll);
+  const p=map.latLngToContainerPoint(ll);return map.containerPointToLatLng(L.point(p.x,p.y-dy));
+}
+/* centrar en ll (con zoom opcional) dejando el punto en el centro libre */
+function centerMe(ll,z,opt){
+  if(z!=null&&z!==map.getZoom())map.setView(ll,z,{animate:false});
+  const c=meCenter(ll);
+  if(opt)map.panTo(c,opt);else map.setView(c,map.getZoom(),{animate:false});
+}
 map.on('dragstart',()=>setFollow(false));
 
 function onFix(f){
@@ -3684,7 +3711,7 @@ function apxShow(lat,lon,acc){
   else{posMk.setLatLng(ll);accC.setLatLng(ll);accC.setRadius(r);}
   try{accC.setStyle({stroke:true,color:'#1E6BFF',weight:2,dashArray:'6 6',fillOpacity:.08});}catch(e){errLog(e)}
   const pill=$('#pill');pill.className='bad';pill.lastElementChild.textContent=`≈ ±${r>=1000?dec(r/1000,1)+' km':Math.round(r)+' m'} (antenas)`;
-  if(follow||!centered){map.setView(ll,Math.min(Math.max(map.getZoom(),13),15));centered=true;}
+  if(follow||!centered){centerMe(ll,centered?null:Math.min(Math.max(map.getZoom(),13),15));centered=true;}
 }
 setInterval(apxTick,5000);
 function stopWatch(){
@@ -4018,8 +4045,8 @@ async function startRec(){
   catch(e){REC.state='idle';REC.timers=[];map.removeLayer(REC.poly);REC.poly=null;toast('No se pudo iniciar el GPS: '+(e.message||e),5000);return;}
   if(S.keepAwake)keepAwake(true);
   setFollow(true);
-  if(lastFix)map.setView([lastFix.lat,lastFix.lon],Math.max(map.getZoom(),16));
   $('#hud').classList.add('on');
+  if(lastFix)centerMe([lastFix.lat,lastFix.lon]);   // sin cambiar el zoom, con el panel de grabación ya puesto (Hugo, 14-dic)
   refreshGates();updRecUi();tickHud();
   toast(`${ACT[REC.act][0]} Grabando`+(REC.timers.length?` · ${REC.timers.length} circuito${REC.timers.length>1?'s':''} vigilado${REC.timers.length>1?'s':''}`:''),3000);
 }
@@ -5986,7 +6013,7 @@ async function startNav(){
   NAV.N=navInit(r,NAV.mode,await collectHz(g));
   NAV.on=true;
   closeSheet();drawRoute(false);setFollow(true);
-  if(lastFix)map.setView([lastFix.lat,lastFix.lon],Math.max(map.getZoom(),17));
+  if(lastFix)centerMe([lastFix.lat,lastFix.lon]);   // sin cambiar el zoom (Hugo, 14-dic)
   if(!watch||watch.type!=='bg'){
     try{await startWatch(true,'Guiando la ruta');}
     catch(e){toast('No se pudo iniciar el GPS en segundo plano: '+(e.message||e),5000);}
@@ -10022,7 +10049,7 @@ function smoothMove(ll){
       inner.style.transition=`transform ${dt}s linear`;inner.style.transform='translate(0px,0px)';
     }
   }
-  if(follow)map.panTo(ll,smooth?{animate:true,duration:dt,easeLinearity:1,noMoveStart:true}:{animate:true,duration:.4});
+  if(follow)map.panTo(meCenter(ll),smooth?{animate:true,duration:dt,easeLinearity:1,noMoveStart:true}:{animate:true,duration:.4});
 }
 
 /* Datos móviles: 'allow' usa siempre internet, 'wifi' no baja mapas con datos móviles, 'never' usa solo lo guardado */
@@ -15013,7 +15040,7 @@ $('#fIn').onclick=()=>map.zoomIn();
 $('#fOut').onclick=()=>map.zoomOut();
 $('#fLoc').onclick=()=>{
   if(!lastFix){toast('Todavía sin GPS');return;}
-  setFollow(true);map.setView([lastFix.lat,lastFix.lon],Math.max(map.getZoom(),16));
+  setFollow(true);centerMe([lastFix.lat,lastFix.lon]);   // sin cambiar el zoom (Hugo, 14-dic)
 };
 $('#fAct').onclick=()=>{
   const k=Object.keys(ACT).filter(x=>x!=='plane');S.act=k[(k.indexOf(S.act)+1)%k.length];saveS();updActBtn();
