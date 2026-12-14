@@ -3291,6 +3291,98 @@ const DB=(()=>{
     })
   };
 })();
+/* 🔄 Pasar correcciones entre la web y el APK (Hugo, 14-dic, issue #9): cada corrección (edit:) y cada punto (wpt:) lleva
+   mt = cuándo se cambió por última vez, y lo que se borra queda anotado en kv 'sync:del' = {clave: cuándo}, así al pasar al
+   otro lado gana la versión más nueva y lo borrado también se borra. SYNC.quiet > 0 = escribiendo lo que llega (no se toca mt). */
+const SYNC_RE=/^(edit|wpt):/,SYNC_DEL='sync:del';
+const SYNC={quiet:0,del:null,chain:Promise.resolve()};
+{
+  const put0=DB.put,del0=DB.del,many0=DB.delMany;
+  const tomb=(keys,t)=>{SYNC.chain=SYNC.chain.then(async()=>{
+      const m=SYNC.del||(SYNC.del=(await DB.get('kv',SYNC_DEL))||{});let ch=false;
+      for(const k of keys){if(t==null){if(k in m){delete m[k];ch=true;}}else if(!(m[k]>=t)){m[k]=t;ch=true;}}
+      if(ch)await put0('kv',SYNC_DEL,m);
+    }).catch(e=>errLog(e,'sync:del'));return SYNC.chain;};
+  SYNC.tomb=tomb;
+  DB.put=(n,k,v)=>{
+    if(n==='kv'&&typeof k==='string'&&SYNC_RE.test(k)&&v&&typeof v==='object'&&!SYNC.quiet){
+      v.mt=Date.now();
+      if(!SYNC.del||k in SYNC.del)tomb([k],null);   // si estaba anotado como borrado, ya no
+    }
+    return put0(n,k,v);
+  };
+  DB.del=(n,k)=>{if(n==='kv'&&typeof k==='string'&&SYNC_RE.test(k)&&!SYNC.quiet)tomb([k],Date.now());return del0(n,k);};
+  DB.delMany=(n,keys)=>{const ks=n==='kv'&&!SYNC.quiet?keys.filter(k=>typeof k==='string'&&SYNC_RE.test(k)):[];if(ks.length)tomb(ks,Date.now());return many0(n,keys);};
+}
+const syncMt=v=>v&&(v.mt||v.t)||0;
+/* arma el archivo: solo correcciones, calcos y puntos, más lo borrado */
+async function syncExport(){
+  await SYNC.chain;
+  const items=[];for(const pre of ['edit:','wpt:'])for(const k of await DB.keys('kv',pre))items.push({k,v:await DB.get('kv',k)});
+  const del=(await DB.get('kv',SYNC_DEL))||{},d=new Date();
+  const ne=items.filter(x=>x.k.startsWith('edit:')).length,nw=items.length-ne;
+  await shareFile(`rumbo-correcciones-${d.getFullYear()}${pad2(d.getMonth()+1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(d.getMinutes())}.json`,
+    JSON.stringify({tipo:'rumbo-correcciones',v:1,de:isNative()?'app':'web',t:Date.now(),items,del}),'application/json');
+  toast(`🔄 ${ne} correcciones y ${nw} puntos listos para pasar`,4000);
+}
+/* compara lo que llega con lo de acá (pura salvo leer la base): qué se agrega, cambia, borra y qué queda como está */
+async function syncPlan(j){
+  await SYNC.chain;
+  const loc=(await DB.get('kv',SYNC_DEL))||{},P={nuevas:[],cambia:[],borra:[],quedan:[],iguales:0,del:j.del||{}};
+  for(const it of (j.items||[])){
+    if(!it||typeof it.k!=='string'||!SYNC_RE.test(it.k)||!it.v)continue;
+    const cur=await DB.get('kv',it.k),mi=syncMt(it.v);
+    if(!cur){if(loc[it.k]&&loc[it.k]>=mi)P.quedan.push(it.k);else P.nuevas.push(it);continue;}
+    if(JSON.stringify(cur)===JSON.stringify(it.v)){P.iguales++;continue;}
+    /* sin fecha de cambio de ningún lado (cambios de antes de esto): manda lo que llega, que es lo que se eligió pasar */
+    const gana=it.v.mt&&cur.mt?it.v.mt>cur.mt:!!it.v.mt||!cur.mt;
+    if(gana)P.cambia.push(it);else P.quedan.push(it.k);
+  }
+  for(const [k,t] of Object.entries(P.del)){
+    if(!SYNC_RE.test(k))continue;
+    const cur=await DB.get('kv',k);if(cur&&syncMt(cur)<=t)P.borra.push(k);else if(cur)P.quedan.push(k);
+  }
+  return P;
+}
+async function syncApply(P){
+  SYNC.quiet++;
+  try{
+    for(const it of P.nuevas.concat(P.cambia))await DB.put('kv',it.k,it.v);
+    for(const k of P.borra)await DB.del('kv',k);
+  }finally{SYNC.quiet--;}
+  /* lo borrado allá queda anotado acá también (con su fecha), para que no vuelva si se pasa en la otra dirección */
+  const m={};for(const [k,t] of Object.entries(P.del))if(SYNC_RE.test(k))m[k]=t;
+  for(const [k,t] of Object.entries(m))await SYNC.tomb([k],t);
+  dropGraph();vecInvalidate();await drawEdits();
+  wptLayer.clearLayers();for(const k in wptMk)delete wptMk[k];await loadWpts();
+}
+const syncCuenta=l=>{const e=l.filter(x=>(x.k||x).startsWith('edit:')).length,w=l.length-e;return [e?`${e} correcci${e===1?'ón':'ones'}`:'',w?`${w} punto${w===1?'':'s'}`:''].filter(Boolean).join(' y ')||'0';};
+async function syncPreview(j,name){
+  if(!j||j.tipo!=='rumbo-correcciones'){toast('Ese archivo no es de correcciones de Rumbo',5000);return;}
+  let P;try{P=await syncPlan(j);}catch(e){errLog(e,'syncPlan',true);return;}
+  const nada=!P.nuevas.length&&!P.cambia.length&&!P.borra.length;
+  const hace=Math.round((Date.now()-(j.t||0))/60000);
+  openSheet('🔄 Recibir correcciones',`<p class="mut">${esc(name||'Archivo')} · armado en ${j.de==='app'?'la app':'la web'} ${hace<90?`hace ${hace} min`:hace<2880?`hace ${Math.round(hace/60)} h`:`el ${fmtDate(j.t)}`}</p>
+    ${nada?`<p><b>✅ Ya está todo igual.</b> No hay nada para cambiar.</p>`:`<div class="item"><b>➕ Nuevas</b><span>${syncCuenta(P.nuevas)}</span></div>
+    <div class="item"><b>✏️ Cambiadas</b><span>${syncCuenta(P.cambia)}</span></div>
+    <div class="item"><b>🗑️ Borradas</b><span>${syncCuenta(P.borra)}</span></div>`}
+    ${P.quedan.length?`<p class="mut">Quedan como están acá ${syncCuenta(P.quedan)}: las cambiaste o borraste acá después.</p>`:''}
+    ${P.iguales?`<p class="mut">${P.iguales} ya estaban iguales.</p>`:''}
+    <p class="mut">Solo cambia correcciones, calcos y puntos. Los tracks, los mapas y las calles bajadas no se tocan.</p>
+    <div class="row">${nada?'':'<button class="btn primary" data-act="go">🔄 Aplicar</button>'}<button class="btn" data-act="no">${nada?'Cerrar':'Cancelar'}</button></div>`,
+    async a=>{
+      if(a==='no')closeSheet();
+      else if(a==='go'){
+        try{await syncApply(P);}catch(e){errLog(e,'syncApply',true);return;}
+        closeSheet();toast(`🔄 Listo: ${P.nuevas.length} nuevas, ${P.cambia.length} cambiadas, ${P.borra.length} borradas`,5000);
+      }
+    });
+}
+async function syncImport(){
+  const f=await pickFile();if(!f)return;
+  let j;try{j=JSON.parse(f.text);}catch(e){toast('Ese archivo no es de correcciones de Rumbo',5000);return;}
+  await syncPreview(j,f.name);
+}
 
 /* ---------- Ajustes ---------- */
 const DEF={maxAcc:30,minDist:3,dlZoom:3,gateW:30,speedMode:'kmh',voice:true,keepAwake:false,layer:'sat',act:'bike',vFoot:5,vBike:16,carF:.8,routeMode:'foot',pref:'fast',cov:true,night:'auto',orient:'north',fingerRotate:true,navOp:.42,ferryWait:20,smooth:true,dataMode:'allow',contourOn:false,ctrInt:20,frameKm:25,capZ:16,timeMode:'model',avgFoot:5,avgBike:16,avgCar:45,avgStops:10,sigFoot:15,sigBike:20,sigCar:25,vlOn:false};
@@ -4244,7 +4336,8 @@ async function importFile(){
   const f=await pickFile();if(!f)return;
   try{
     if(f.text.trimStart().startsWith('{')){
-      const j=JSON.parse(f.text);if(!j.kv)throw new Error('Backup no reconocido');
+      const j=JSON.parse(f.text);if(j.tipo==='rumbo-correcciones'){await syncPreview(j,f.name);return;}
+      if(!j.kv)throw new Error('Backup no reconocido');
       await restoreBackup(j);
       (await DB.all('kv','wpt:')).forEach(addWptMarker);refreshGates();
       const falta=(j.nets&&j.nets.length)||(await DB.all('kv','dlz:')).length;
@@ -7310,7 +7403,7 @@ async function exportFull(){
   shareFile(`rumbo-copia-${d.getFullYear()}${pad2(d.getMonth()+1)}${pad2(d.getDate())}.json`,JSON.stringify({v:3,kv,photos,nets}),'application/json');
 }
 async function restoreBackup(j){
-  for(const e of j.kv)await DB.put('kv',e.k,e.v);
+  SYNC.quiet++;try{for(const e of j.kv)if(e.k!==SYNC_DEL)await DB.put('kv',e.k,e.v);}finally{SYNC.quiet--;}
   for(const p of (j.photos||[])){
     const bin=atob(p.b64),u=new Uint8Array(bin.length);
     for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
@@ -9932,7 +10025,10 @@ function appOpenBanner(){
   document.body.appendChild(d);
 }
 function openIncoming(name,text){
-  if((text||'').trimStart().startsWith('{')){toast('Eso parece una copia de seguridad: importala desde Más → Importar',7000);return;}
+  if((text||'').trimStart().startsWith('{')){
+    let j=null;try{j=JSON.parse(text);}catch(e){errLog(e)}
+    if(j&&j.tipo==='rumbo-correcciones'){syncPreview(j,name);return;}
+    toast('Eso parece una copia de seguridad: importala desde Más → Importar',7000);return;}
   let g;try{g=parseTrackFile(text);}catch(e){toast(`"${name}" no es un GPX ni un TCX válido`,6000);return;}
   if(!g.tracks.length&&!g.wpts.length){toast(`"${name}" no tiene recorridos ni puntos`,6000);return;}
   INC={name,g};
@@ -14751,12 +14847,17 @@ function showMore(){
     <label class="chk"><input type="checkbox" id="s24" ${S.vlOn?'checked':''}> Usar estas velocidades al calcular rutas en auto (reemplazan a "Tráfico en auto" en los tipos de calle con datos; la franja es la de la hora de salida)</label>
     <label for="s9">Ruta que se muestra primero</label>
     <select class="in" id="s9"><option value="foot">A pie</option><option value="bike">En bici</option><option value="car">En auto</option></select>
+    <h3>🔄 Pasar correcciones</h3>
+    <p class="mut">Para llevar a la app (o a la web) lo que corregiste, calcaste y los puntos guardados, sin la copia completa. Del otro lado tocá Recibir, o abrí el archivo desde WhatsApp o Archivos con Rumbo: te muestra qué cambia antes de aplicar. Gana lo más nuevo de cada lado y lo que borraste también se borra.</p>
+    <div class="row"><button class="btn" data-act="synx">📤 Mandar correcciones</button><button class="btn" data-act="syni">📥 Recibir correcciones</button></div>
     <h3>Copia de seguridad</h3>
     <p class="mut">Guarda tracks, marcas, puntos, circuitos, correcciones, fotos de dron y la lista de mapas descargados. Los mapas en sí no entran (pesan mucho): al importar la copia, la app los vuelve a bajar con un toque. Hacela antes de reinstalar.</p>
     <div class="row"><button class="btn" data-act="bk">Exportar copia completa</button><button class="btn" data-act="imp">Importar copia o GPX</button></div>
     <p class="mut" style="margin-top:16px">Rumbo <span id="ver"></span> · Mapas: Esri, OpenStreetMap, OpenTopoMap, Sentinel-2 · Calles: © colaboradores de OpenStreetMap (ODbL)</p>`,
     async(a,d,el)=>{
       if(a==='bk')exportFull();
+      else if(a==='synx')syncExport();
+      else if(a==='syni')syncImport();
       else if(a==='imp')importFile();
       else if(a==='tv'){
         unlockAudio();beep(880,.12);

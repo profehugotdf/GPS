@@ -274,7 +274,7 @@ jobs:
           p='android/app/src/main/AndroidManifest.xml'
           s=open(p).read()
           filters=r'''
-              <!-- RumboGpx: Rumbo aparece en "Abrir por..." para archivos .gpx y .tcx -->
+              <!-- RumboGpx: Rumbo aparece en "Abrir por..." para archivos .gpx, .tcx y .json (correcciones) -->
               <intent-filter>
                   <action android:name="android.intent.action.VIEW" />
                   <category android:name="android.intent.category.DEFAULT" />
@@ -287,6 +287,7 @@ jobs:
                   <data android:mimeType="application/x-gpx" />
                   <data android:mimeType="text/gpx" />
                   <data android:mimeType="application/vnd.garmin.tcx+xml" />
+                  <data android:mimeType="application/json" />
               </intent-filter>
               <intent-filter>
                   <action android:name="android.intent.action.VIEW" />
@@ -340,6 +341,7 @@ jobs:
                   <data android:mimeType="application/gpx+xml" />
                   <data android:mimeType="application/gpx" />
                   <data android:mimeType="application/vnd.garmin.tcx+xml" />
+                  <data android:mimeType="application/json" />
               </intent-filter>
           '''
           i=s.index('</activity>')
