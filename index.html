@@ -6775,7 +6775,11 @@ async function showFind(){
     if(my!==FIND.gen)return;
     list.sort((a,b)=>a.k-b.k||a.d-b.d);
     FIND.list=list;
-    out.innerHTML=list.length?list.map((r,i)=>`<button class="btn" data-act="fr" data-i="${i}" style="width:100%;text-align:left;margin-bottom:6px">${r.ico} <b>${esc(r.label)}</b><br><small class="mut">${esc(r.sub)}</small></button>`).join(''):(q.length>=2?`<p class="mut">${g?'Nada en tus puntos ni en las calles descargadas.':'Nada en tus puntos. Todavía no hay calles descargadas para buscar sin internet.'} Probá con 🌐.</p>`:'');
+    /* "Querétaro" encuentra la "Autopista México-Querétaro": es una calle con ese nombre, no la ciudad (Hugo, 14-dic: el destino
+       quedaba en el borde de lo bajado). Si ninguna calle se llama exactamente así, se ofrece buscar la ciudad o el lugar arriba de todo */
+    const soloParte=list.some(r=>r.k===2)&&!list.some(r=>r.k===2&&norm(r.label)===norm(qs));
+    const ciudad=soloParte?`<button class="btn primary" data-act="web" style="width:100%;text-align:left;margin-bottom:8px">🌐 ¿La ciudad o el lugar «${esc(qs)}»? Buscar por internet<br><small>Las de abajo son calles o rutas que tienen ese nombre, no el lugar</small></button>`:'';
+    out.innerHTML=list.length?ciudad+list.map((r,i)=>`<button class="btn" data-act="fr" data-i="${i}" style="width:100%;text-align:left;margin-bottom:6px">${r.ico} <b>${esc(r.label)}</b><br><small class="mut">${esc(r.sub)}</small></button>`).join(''):(q.length>=2?`<p class="mut">${g?'Nada en tus puntos ni en las calles descargadas.':'Nada en tus puntos. Todavía no hay calles descargadas para buscar sin internet.'} Probá con 🌐.</p>`:'');
   };
   inp.addEventListener('input',()=>{clearTimeout(FIND.t);FIND.t=setTimeout(run,150);});
   inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();inp.blur();webRun();}});
