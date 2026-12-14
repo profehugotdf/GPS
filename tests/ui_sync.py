@@ -56,8 +56,9 @@ async def main():
         await W.evaluate("t=>syncPreview(JSON.parse(t),'x.json')", f2); await W.wait_for_timeout(300)
         ok('Ya está todo igual' in await W.evaluate("document.body.innerText"), 'pasarlo de nuevo dice que ya está todo igual')
         # restaurar una copia completa no cuenta como cambio nuevo
-        await W.evaluate("async()=>{await restoreBackup({kv:[{k:'edit:z',v:{id:'z',type:'path',name:'Z',t:5}}]});}")
+        await W.evaluate("async()=>{await restoreBackup({kv:[{k:'edit:z',v:{id:'z',type:'path',kind:'calle',name:'Z',t:5,pts:[[-54.8,-68.3],[-54.801,-68.301]]}}]});}")
         ok(await W.evaluate("(async()=>!(await DB.get('kv','edit:z')).mt)()"), 'lo que entra con la copia completa no se marca como cambiado ahora')
+        await W.wait_for_timeout(800)   # que termine de dibujar (en GitHub va más lento)
         print('ERRORES JS:', errs or 'ninguno'); ok(not errs, 'sin errores de JS')
         await b.close()
     srv.shutdown()
