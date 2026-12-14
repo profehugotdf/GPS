@@ -168,6 +168,12 @@ input[type=range]{width:100%;height:36px}
 .nvs b{display:block;font:800 clamp(18px,5.6vw,26px) var(--num);line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
 .nvs b i{font:700 .55em system-ui;font-style:normal;opacity:.85;margin-left:2px}   /* la unidad de la velocidad, chica */
 #nav .nvb button{min-height:36px}
+#nav .nvm{position:relative}
+.ncmp{flex:0 0 auto;width:62px;text-align:center;margin-left:auto;cursor:pointer;line-height:1}
+.ncmp svg{width:56px;height:56px;display:block;margin:0 auto}
+.ncmp small{display:block;font-size:11px;font-weight:700;margin-top:1px;white-space:nowrap;opacity:.95}
+#t3nav .ncmp{width:58px}#t3nav .ncmp svg{width:50px;height:50px}
+#t3 #t3nav>div.ncmp{flex:0 0 58px;min-width:58px}
 #nav .nvb #nvEnd{flex:1.5}
 #nav.min .nvb{display:none}
 #nav .nvm{cursor:pointer}
@@ -605,6 +611,7 @@ body.night #perim .nvb button{background:#E4EDEF;color:#0E2A36}
 /* 📱↔️ Horizontal (teléfono acostado): poca altura. Dock más finito, paneles flotantes en una columna angosta a la izquierda
    (el mapa queda a la vista) y botones de mapa en columnas. Hugo: "quisiera tener mejor panorama en el modo apaisado". */
 @media (orientation:landscape) and (max-height:520px){
+  .ncmp{width:46px}.ncmp svg{width:40px;height:40px}.ncmp small{font-size:10px}
   :root{--o104:66px;--o84:52px;--o74:46px}
   #t3 #t3nav .t3ns b{font-size:21px}#t3 #t3nav .t3ns small{font-size:9.5px}#t3 #t3nIco{font-size:26px}
   #dock{padding:2px 4px calc(var(--bot) + 2px);grid-template-columns:1fr 1fr 74px 1fr 1fr}
@@ -644,7 +651,7 @@ body.night #perim .nvb button{background:#E4EDEF;color:#0E2A36}
 </header>
 <div id="pill" onclick="showGnss()" role="button" title="Estado del GPS"><i></i><span>Buscando GPS…</span></div>
 <div id="nav" hidden>
-  <div class="nvm"><span id="nvIco">⬆️</span><div class="nvt"><b id="nvTxt"></b><span id="nvDist"></span></div></div>
+  <div class="nvm"><span id="nvIco">⬆️</span><div class="nvt"><b id="nvTxt"></b><span id="nvDist"></span></div><div id="nvCmp" class="ncmp" role="button" title="Brújula: tocá para norte arriba o rumbo arriba"></div></div>
   <div class="nvs"><div><small>Llegás</small><b id="nvEta">–</b></div><div><small>Faltan</small><b id="nvKm">–</b></div><div><small>Tiempo</small><b id="nvMin">–</b></div><div><small>Vas a</small><b id="nvSp">–</b></div></div>
   <div class="nvb"><button id="nvMute" title="Voz" aria-label="Voz">🔊</button><button id="nvPozo" title="Marcar un pozo" aria-label="Marcar un pozo">🕳️</button><button id="nvLomo" title="Marcar un lomo de burro" aria-label="Marcar un lomo">🚧</button><button id="nv3d" title="Ver en 3D" aria-label="Ver en 3D">🏔️ 3D</button><button id="nvEnd">Terminar</button></div>
 </div>
@@ -758,7 +765,7 @@ body.night #perim .nvb button{background:#E4EDEF;color:#0E2A36}
   <div class="t3bar"><button data-t3="x" aria-label="Cerrar 3D">✕</button><b>🏔️ 3D</b><span id="t3msg"></span></div>
   <div class="t3r"><button data-t3="n" aria-label="Norte arriba y vista de arriba"><span id="t3cmp">🧭</span></button><button data-t3="in" aria-label="Acercar">+</button><button data-t3="out" aria-label="Alejar">−</button><button id="t3fp" data-t3="fpv" aria-label="Vista a ras del suelo">👁️</button></div>
   <div class="t3b"><div id="t3tl" hidden><button id="t3pp" data-t3="pp" aria-label="Pausa o seguir">⏸</button><button id="t3cm" data-t3="cm" aria-label="Cámara automática o mi vista">🎥</button><div class="tlw"><input type="range" id="t3sb" min="0" max="1000" step="1" value="0" aria-label="Línea de tiempo"><div id="t3tk"></div></div><span id="t3tt">0:00</span></div><span>Relieve</span><button data-t3="ex" data-ex="1">×1</button><button data-t3="ex" data-ex="1.5">×1,5</button><button data-t3="ex" data-ex="2">×2</button><button id="t3fly" data-t3="fly">▶ Sobrevolar</button><button id="t3rv" data-t3="rv" hidden>🎬 Revivir</button><button id="t3vid" data-t3="vid" hidden>⏺ Video</button></div>
-  <div id="t3nav" hidden><span id="t3nIco">⬆️</span><div><b id="t3nTxt"></b><span id="t3nDist"></span></div><div class="t3ns"><div><small>Llegás</small><b id="t3nEta">–</b></div><div><small>Faltan</small><b id="t3nKm">–</b></div><div><small>Tiempo</small><b id="t3nMin">–</b></div><div><small>Vas a</small><b id="t3nSp">–</b></div></div></div>
+  <div id="t3nav" hidden><span id="t3nIco">⬆️</span><div><b id="t3nTxt"></b><span id="t3nDist"></span></div><div id="t3nCmp" class="ncmp"></div><div class="t3ns"><div><small>Llegás</small><b id="t3nEta">–</b></div><div><small>Faltan</small><b id="t3nKm">–</b></div><div><small>Tiempo</small><b id="t3nMin">–</b></div><div><small>Vas a</small><b id="t3nSp">–</b></div></div></div>
   <div id="t3rel" hidden></div><div id="t3mk" hidden></div><div id="t3gh" hidden>👻</div>
   <div class="t3h">Un dedo: mover · dos dedos: acercar y girar · subí o bajá los dos dedos para inclinar</div>
 </div>
@@ -6053,7 +6060,35 @@ function updNavTop(){
   const ref=hud.classList.contains('on')?hud:pill;
   document.documentElement.style.setProperty('--navtop',Math.round(ref.getBoundingClientRect().bottom+6)+'px');
 }
-setInterval(()=>{if(NAV.on){updNavTop();navSpUpd();}},700);
+/* 🧭 Brújula de Guiarme y del 3D en vivo (Hugo, 14-dic: "Quisiera tener una brújula en las vistas de navegación").
+   Flecha amarilla = hacia dónde vas: andando (más de 1,5 m/s) el rumbo del GPS, que en el auto es el confiable; parado, la
+   brújula del teléfono. Punto rojo = hacia dónde queda el destino. Si el mapa gira (rumbo arriba), la rosa gira con el mapa;
+   con el mapa norte arriba, un toque cambia entre norte arriba y rumbo arriba (S.navCmp). En el 3D va siempre rumbo arriba. */
+function navHeading(){
+  const f=lastFix,now=Date.now();
+  if(f&&f.speed>1.5&&f.brg!=null&&!isNaN(f.brg)&&now-(f.t||0)<10000)return {h:((f.brg%360)+360)%360,src:'gps'};
+  if(ORI.comp!=null&&now-(ORI.compT||0)<3000)return {h:((ORI.comp%360)+360)%360,src:'brujula'};
+  return null;
+}
+function navCmpUpd(){
+  if(!NAV.on)return;
+  if(!ORI.bound)oriStart();          // escucha la brújula del teléfono (no gira el mapa si no está en modo brújula)
+  const H=navHeading(),f=lastFix,D=NAV.dest;
+  const dst=f&&D?bearingTo([f.lat,f.lon],[D.lat,D.lon]):null;
+  const mapaGira=S.orient!=='north'&&ORI.ok;
+  const giro=mapaGira?ORI.cur:S.navCmp==='rumbo'&&H?H.h:0;
+  const txt=H?`${Math.round(H.h)}° ${card8(H.h)}`:'–';
+  const e=$('#nvCmp');
+  if(e){e.innerHTML=flCompas(H&&H.h,dst,null,giro)+`<small>${txt}</small>`;e.dataset.up=mapaGira?'mapa':giro?'rumbo':'norte';e.dataset.src=H?H.src:'';}
+  const e3=$('#t3nCmp');
+  if(e3&&T3.live)e3.innerHTML=flCompas(H&&H.h,dst,'rumbo')+`<small>${txt}</small>`;
+}
+function navCmpToggle(){
+  if(S.orient!=='north'&&ORI.ok){toast('El mapa ya gira con tu rumbo: la brújula sigue al mapa',3500);return;}
+  S.navCmp=S.navCmp==='rumbo'?'norte':'rumbo';saveS();navCmpUpd();
+  toast(S.navCmp==='rumbo'?'🧭 Brújula con rumbo arriba':'🧭 Brújula con norte arriba',1500);
+}
+setInterval(()=>{if(NAV.on){updNavTop();navSpUpd();navCmpUpd();}},700);
 function endNav(){
   if(!NAV.on)return;
   if(T3.live)close3D();
@@ -6073,6 +6108,7 @@ $('#nvMute').onclick=()=>{S.voice=!S.voice;saveS();$('#nvMute').textContent=S.vo
 $('#nvPozo').onclick=()=>markHere('pozo');
 $('#nv3d').onclick=()=>navLive3D();
 $('#nav .nvm').onclick=()=>{const m=$('#nav').classList.toggle('min');S.navMin=m;saveS();};
+$('#nvCmp').onclick=e=>{e.stopPropagation();navCmpToggle();};   // tocar la brújula no achica la tarjeta
 $('#nav').classList.toggle('min',!!S.navMin);
 $('#nvLomo').onclick=()=>markHere('lomo');
 $('#nvEnd').onclick=endNav;
@@ -10803,12 +10839,12 @@ function oriFromFix(f){
   if(S.orient==='course'&&f.speed!=null&&f.speed>0.8&&f.brg!=null&&!isNaN(f.brg))setHeading(f.brg);
 }
 function onCompass(e){
-  if(S.orient!=='compass')return;
   let h=null;
   if(e.webkitCompassHeading!=null)h=e.webkitCompassHeading;
   else if((e.absolute||e.type==='deviceorientationabsolute')&&e.alpha!=null&&e.beta!=null)h=headingFromOrientation(e.alpha,e.beta,e.gamma||0);
   if(h==null)return;
-  ORI.comp=smoothAngle(ORI.comp,h,.2);
+  ORI.comp=smoothAngle(ORI.comp,h,.2);ORI.compT=Date.now();
+  if(S.orient!=='compass')return;
   const now=Date.now();if(now-ORI.t<200)return;
   ORI.t=now;setHeading(ORI.comp);
 }
@@ -12542,14 +12578,15 @@ const FL={on:false,t0:0,hist:[],dist:0,maxAlt:null,maxV:0,last:null,tm:0};
 /* 🧭 brújula chica: la flecha amarilla es el rumbo (hacia donde va) y la marca roja, hacia dónde queda el destino. Pura: devuelve el SVG.
    arriba = 'rumbo' (Hugo, 13-dic: "que se cambie con un toque: rumbo arriba o norte arriba"): gira la rosa para que la flecha
    quede siempre para arriba; sin rumbo conocido queda norte arriba. Por defecto, norte arriba. */
-function flCompas(brg,dst,arriba){
+function flCompas(brg,dst,arriba,giro){
   const ok=v=>v!=null&&!isNaN(v),t=(a,r)=>[50+r*Math.sin(a*rad),50-r*Math.cos(a*rad)].map(n=>n.toFixed(1)).join(' ');
-  const rot=arriba==='rumbo'&&ok(brg)?-(((brg%360)+360)%360):0,nP=t(rot,31).split(' ');
+  /* giro = cuánto está girada la pantalla (el mapa con rumbo arriba): la rosa gira igual y la flecha queda donde va */
+  const rot=ok(giro)?-(((giro%360)+360)%360):arriba==='rumbo'&&ok(brg)?-(((brg%360)+360)%360):0,nP=t(rot,31).split(' ');
   let ticks='';for(let a=0;a<360;a+=30)ticks+=`<path d="M${t(a+rot,44)}L${t(a+rot,a%90?39:35)}" stroke="#9fb6c6" stroke-width="${a%90?2:3}"/>`;
   return `<svg viewBox="0 0 100 100" aria-hidden="true" data-up="${rot?'rumbo':'norte'}"><circle cx="50" cy="50" r="46" fill="rgba(0,0,0,.25)" stroke="#9fb6c6" stroke-width="2"/>${ticks}
     <text x="${nP[0]}" y="${(+nP[1]+5.5).toFixed(1)}" text-anchor="middle" font-size="15" font-weight="800" fill="#ff6b5b" font-family="system-ui">N</text>
     ${ok(dst)?`<circle cx="${t(dst+rot,40).split(' ')[0]}" cy="${t(dst+rot,40).split(' ')[1]}" r="6" fill="#ff3b30" stroke="#fff" stroke-width="2"/>`:''}
-    ${ok(brg)?`<g transform="rotate(${rot?0:((brg%360)+360)%360} 50 50)"><path d="M50 14L61 58L50 51L39 58Z" fill="#ffd34d" stroke="#0e2a36" stroke-width="2" stroke-linejoin="round"/><path d="M50 51L56 76L50 72L44 76Z" fill="#9fb6c6"/></g>`:''}</svg>`;
+    ${ok(brg)?`<g transform="rotate(${((((brg+rot)%360)+360)%360).toFixed(1)} 50 50)"><path d="M50 14L61 58L50 51L39 58Z" fill="#ffd34d" stroke="#0e2a36" stroke-width="2" stroke-linejoin="round"/><path d="M50 51L56 76L50 72L44 76Z" fill="#9fb6c6"/></g>`:''}</svg>`;
 }
 const card8=b=>['N','NE','E','SE','S','SO','O','NO'][Math.round(((b%360)+360)%360/45)%8];
 function flDest(){

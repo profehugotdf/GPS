@@ -52,7 +52,7 @@ async def main():
           const a=new DOMParser().parseFromString(flCompas(90,180,'rumbo'),'image/svg+xml'),m=a.querySelector('circle[fill="#ff3b30"]');r.dx=+m.getAttribute('cx');r.dy=+m.getAttribute('cy');
           document.querySelector('#flt .frb').click();await new Promise(q=>setTimeout(q,100));r.up2=document.querySelector('#flt .frb svg').dataset.up;r.set2=S.flCmp;return r;}""")
         print('   rumbo arriba:',ru)
-        ok(ru['up']=='rumbo' and ru['set']=='rumbo' and ru['rot']=='rotate(0 50 50)' and 'rumbo arriba' in ru['txt'],'un toque pone rumbo arriba: la flecha queda para arriba')
+        ok(ru['up']=='rumbo' and ru['set']=='rumbo' and ru['rot'] in ('rotate(0 50 50)','rotate(0.0 50 50)') and 'rumbo arriba' in ru['txt'],'un toque pone rumbo arriba: la flecha queda para arriba')
         ok(ru['dx']>85 and abs(ru['dy']-50)<1,'rumbo arriba yendo al este: el destino al sur queda a la derecha')
         ok(ru['up2']=='norte' and ru['set2']=='norte','otro toque vuelve a norte arriba (y se recuerda)')
         # destino afuera de Argentina, con el buscador (Hugo, 13-dic: Ciudad de México)

@@ -40,6 +40,21 @@ async def main():
         print('   ', sp)
         ok(sp['a'] == '60km/h' and sp['b'] == '–' and sp['ok'], 'la tarjeta de Guiarme dice a qué velocidad vas (60 km/h) y una raya si el GPS no da nada hace rato')
         await pg.screenshot(path=os.path.join(os.environ.get('RUMBO_BUILD','.'),'nav_vel.png'),clip={'x':0,'y':0,'width':412,'height':260})
+        # 🧭 brújula en la tarjeta de Guiarme (Hugo, 14-dic): andando, rumbo del GPS; parado, la brújula del teléfono
+        c = await pg.evaluate("""async()=>{S.navCmp='norte';const a=T.A;lastFix={lat:a[0],lon:a[1],t:Date.now(),acc:5,speed:10,brg:90};navCmpUpd();
+          const e=$('#nvCmp'),m=e.querySelector('circle[fill="#ff3b30"]'),g=e.querySelector('g[transform]');
+          const r={txt:e.innerText,src:e.dataset.src,up:e.dataset.up,dx:+m.getAttribute('cx'),rot:g.getAttribute('transform')};
+          lastFix=Object.assign({},lastFix,{speed:0});ORI.comp=200;ORI.compT=Date.now();navCmpUpd();r.txt2=e.innerText;r.src2=e.dataset.src;
+          lastFix=Object.assign({},lastFix,{speed:10,brg:90});const min0=$('#nav').classList.contains('min');e.click();await new Promise(q=>setTimeout(q,50));
+          r.up3=e.dataset.up;r.rot3=e.querySelector('g[transform]').getAttribute('transform');r.min=$('#nav').classList.contains('min')!==min0;r.set=S.navCmp;
+          e.click();r.set2=S.navCmp;return r;}""")
+        print('   brújula:', c)
+        ok(c['src'] == 'gps' and '90° E' in c['txt'] and c['up'] == 'norte' and c['rot'] == 'rotate(90.0 50 50)', 'andando hacia el este: la brújula marca 90° E con el rumbo del GPS')
+        ok(c['dx'] > 85, 'el punto rojo del destino queda al este (adelante)')
+        ok(c['src2'] == 'brujula' and '200° S' in c['txt2'], 'parado usa la brújula del teléfono (200° S)')
+        ok(c['set'] == 'rumbo' and c['up3'] == 'rumbo' and c['rot3'] == 'rotate(0.0 50 50)' and not c['min'], 'un toque: rumbo arriba (la flecha para arriba) sin achicar la tarjeta')
+        ok(c['set2'] == 'norte', 'otro toque: norte arriba')
+        await pg.screenshot(path=os.path.join(os.environ.get('RUMBO_BUILD','.'),'nav_cmp.png'),clip={'x':0,'y':0,'width':412,'height':260})
         # te salís de la ruta: el recálculo sigue pasando por el punto; al pasar por él, se olvida
         r = await pg.evaluate("""async()=>{NAV.lastRecalc=0;const p=T.P(0,40);await navRecalc({lat:p[0],lon:p[1]});const d1=Math.round(NAV.N.route.dist),v1=!!NAV.via;
           const q=T.P(300,100);navOnFix({lat:q[0],lon:q[1],acc:5,t:Date.now(),speed:5});return {d1,v1,v2:!!NAV.via};}""")
