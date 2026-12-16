@@ -11,7 +11,7 @@ async def main():
         b=await pw.chromium.launch(args=['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--enable-webgl'])
         pg=await b.new_page(viewport={'width':390,'height':800});pg.on('pageerror',lambda e:errs.append(str(e)))
         await pg.goto('file://'+BUILD+'/harness_globe.html');ev=pg.evaluate
-        await ev("map._z=5;openGlobe()");await pg.wait_for_function("GB.tex===true",timeout=30000)
+        await ev("map._z=5;GB.sol=false;openGlobe()");await pg.wait_for_function("GB.tex===true",timeout=30000)   # sin día y noche: acá se miden colores de la textura
         async def count(col):
             return await ev("""(col)=>{const gl=GB.gl,cv=document.getElementById('gbGL');const w=cv.width,h=cv.height;GB.dirty=false;gbDraw();const px=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,px);let sx=0,sy=0,n=0;
               for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,r=px[i],g=px[i+1],b=px[i+2];const k=col==='r'?(r>170&&g<100&&b<100):(r>200&&b>200&&g<90);if(k){sx+=x;sy+=h-1-y;n++;}}

@@ -794,7 +794,7 @@ body.night #perim .nvb button{background:#E4EDEF;color:#0E2A36}
 </section>
 <div id="globe" hidden>
   <canvas id="gbGL"></canvas><canvas id="gbOv"></canvas>
-  <div id="gbTop"><button id="gbX" aria-label="Cerrar">✕</button><b>🌍 Globo</b><button id="gbMe" aria-label="Mi posición">📍</button><button id="gbLb" aria-label="Nombres">🏷️</button><button id="gbLy" aria-label="Capa">🛰️</button><button id="gbQ" aria-label="Buscar">🔍</button></div>
+  <div id="gbTop"><button id="gbX" aria-label="Cerrar">✕</button><b>🌍 Globo</b><button id="gbMe" aria-label="Mi posición">📍</button><button id="gbLb" aria-label="Nombres">🏷️</button><button id="gbSol" aria-label="Día y noche">🌗</button><button id="gbLy" aria-label="Capa">🛰️</button><button id="gbQ" aria-label="Buscar">🔍</button></div>
   <button id="gbN" aria-label="Norte arriba"><i></i></button>
   <div id="gbp" hidden></div>
   <div id="gbm"></div>
@@ -6989,7 +6989,7 @@ const GB_LAYERS=['sat','etopo','osm'],GB_ICO={sat:'🛰️',etopo:'🗺️',osm:
 const GB_VS='#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
 const GB_FS=`#version 300 es
 precision highp float;
-uniform vec2 res;uniform float F;uniform float D;uniform mat3 Q;uniform sampler2D tex;uniform float has;uniform sampler2D tex2;uniform float has2;uniform vec4 dbox;
+uniform vec2 res;uniform float F;uniform float D;uniform mat3 Q;uniform sampler2D tex;uniform float has;uniform sampler2D tex2;uniform float has2;uniform vec4 dbox;uniform vec3 sun;uniform float sol;
 out vec4 o;
 const float PI=3.14159265358979;
 vec2 uvOf(vec3 w){float lat=asin(clamp(w.y,-1.,1.)),lon=atan(w.x,w.z);return vec2(lon/(2.*PI)+.5,.5-log(tan(PI/4.+lat/2.))/(2.*PI));}
@@ -7029,6 +7029,12 @@ void main(){
       }
     }
     col=mix(vec3(.92,.94,.96),t,inb);
+  }
+  /* ☀️ día y noche: k = seno de la altura del sol en ese punto; el crepúsculo va de 0° a −12° (náutico) */
+  if(sol>.5){
+    float k=dot(normalize(w),sun),f=smoothstep(-.21,.035,k);
+    col=mix(col*vec3(.20,.23,.32)+vec3(.0,.006,.02),col,f);
+    col+=vec3(.35,.16,.04)*exp(-abs(k+.03)*40.)*.35;   // un toque naranja en la franja del atardecer
   }
   col=mix(col,vec3(.45,.7,1.),pow(1.-clamp(inc,0.,1.),3.)*.6);
   o=vec4(col,1.);
@@ -7186,7 +7192,7 @@ let GB_PREP=null;
 function gbWarm(){
   const gl=GB.gl;if(!gl)return;
   gl.viewport(0,0,8,8);gl.useProgram(GB.prog);gl.uniform2f(GB.u.res,8,8);gl.uniform1f(GB.u.F,40);gl.uniform1f(GB.u.D,3.2);
-  gl.uniformMatrix3fv(GB.u.Q,false,new Float32Array([1,0,0,0,1,0,0,0,1]));gl.uniform1f(GB.u.has,GB.tex?1:0);gl.uniform1i(GB.u.tex,0);gl.uniform1f(GB.u.has2,0);gl.uniform1i(GB.u.tex2,1);gl.uniform4f(GB.u.dbox,0,0,1,1);
+  gl.uniformMatrix3fv(GB.u.Q,false,new Float32Array([1,0,0,0,1,0,0,0,1]));gl.uniform1f(GB.u.has,GB.tex?1:0);gl.uniform1i(GB.u.tex,0);gl.uniform1f(GB.u.has2,0);gl.uniform1i(GB.u.tex2,1);gl.uniform4f(GB.u.dbox,0,0,1,1);gl.uniform1f(GB.u.sol,0);gl.uniform3f(GB.u.sun,0,0,1);
   gl.drawArrays(gl.TRIANGLES,0,3);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
 }
 function gbPrepare(){
@@ -7230,7 +7236,7 @@ function gbInitGL(){
   try{
     const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,GB_VS));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,GB_FS));gl.linkProgram(p);
     if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
-    GB.prog=p;GB.u={res:gl.getUniformLocation(p,'res'),F:gl.getUniformLocation(p,'F'),D:gl.getUniformLocation(p,'D'),Q:gl.getUniformLocation(p,'Q'),tex:gl.getUniformLocation(p,'tex'),has:gl.getUniformLocation(p,'has'),tex2:gl.getUniformLocation(p,'tex2'),has2:gl.getUniformLocation(p,'has2'),dbox:gl.getUniformLocation(p,'dbox')};
+    GB.prog=p;GB.u={res:gl.getUniformLocation(p,'res'),F:gl.getUniformLocation(p,'F'),D:gl.getUniformLocation(p,'D'),Q:gl.getUniformLocation(p,'Q'),tex:gl.getUniformLocation(p,'tex'),has:gl.getUniformLocation(p,'has'),tex2:gl.getUniformLocation(p,'tex2'),has2:gl.getUniformLocation(p,'has2'),dbox:gl.getUniformLocation(p,'dbox'),sun:gl.getUniformLocation(p,'sun'),sol:gl.getUniformLocation(p,'sol')};
     const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     const loc=gl.getAttribLocation(p,'a');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
   }catch(e){return false;}
@@ -7248,6 +7254,7 @@ function gbDraw(){
   gl.useProgram(GB.prog);gl.uniform2f(GB.u.res,$('#gbGL').width,$('#gbGL').height);gl.uniform1f(GB.u.F,GB.F*($('#gbGL').width/GB.W));gl.uniform1f(GB.u.D,GB.D);
   gl.uniformMatrix3fv(GB.u.Q,false,new Float32Array(GB.Q));gl.uniform1f(GB.u.has,GB.tex?1:0);gl.uniform1i(GB.u.tex,0);
   const dt=GB.dt;gl.uniform1f(GB.u.has2,dt&&dt.ready?1:0);gl.uniform1i(GB.u.tex2,1);if(dt)gl.uniform4f(GB.u.dbox,dt.box[0],dt.box[1],dt.box[2],dt.box[3]);
+  const ss=gbSol();gl.uniform1f(GB.u.sol,GB.sol?1:0);gl.uniform3f(GB.u.sun,ss.v[0],ss.v[1],ss.v[2]);
   gl.drawArrays(gl.TRIANGLES,0,3);
   gbOverlay();
   const n=$('#gbN i');if(n)n.style.transform=`rotate(${(-gbView().h/rad).toFixed(1)}deg)`;
@@ -7294,11 +7301,41 @@ function gbLabels(ctx){
   }
   ctx.globalAlpha=1;
 }
+/* ☀️ Punto subsolar (donde el sol está justo arriba) para un instante: fórmula de baja precisión del Almanaque Náutico
+   (error < 0,1°, de sobra para dibujar). Devuelve grados y el vector en las coordenadas del globo (gbC). Pura. */
+function subsolar(ms){
+  const d=ms/86400000-10957.5,r=Math.PI/180;                 // días desde J2000.0 (1-ene-2000 12:00 UT)
+  const g=(357.529+.98560028*d)*r,q=280.459+.98564736*d;
+  const Lr=(q+1.915*Math.sin(g)+.020*Math.sin(2*g))*r,e=(23.439-.00000036*d)*r;
+  const ra=Math.atan2(Math.cos(e)*Math.sin(Lr),Math.cos(Lr))/r,dec=Math.asin(Math.sin(e)*Math.sin(Lr))/r;
+  const gmst=280.46061837+360.98564736629*d;
+  const lon=((ra-gmst)%360+540)%360-180;
+  return {lat:dec,lon};
+}
+function gbSol(){
+  const now=Date.now();
+  if(!GB.solC||now-GB.solC.t>30000){const p=subsolar(now);GB.solC={t:now,lat:p.lat,lon:p.lon,v:gbC(p.lat*rad,p.lon*rad)};}
+  return GB.solC;
+}
+/* la línea de luz y sombra: el círculo a 90° del punto subsolar (lista de [lat,lon] en grados); off = grados bajo el horizonte */
+function terminador(slat,slon,off){
+  const S=gbC(slat*rad,slon*rad),a=Math.abs(S[1])<.9?[0,1,0]:[1,0,0],u=v3.norm(v3.cross(S,a)),v=v3.cross(S,u),out=[];
+  const c=Math.sin((off||0)*rad),k=Math.cos((off||0)*rad);
+  for(let t=0;t<=360;t+=3){const ct=Math.cos(t*rad),st=Math.sin(t*rad),x=k*(ct*u[0]+st*v[0])-c*S[0],y=k*(ct*u[1]+st*v[1])-c*S[1],z=k*(ct*u[2]+st*v[2])-c*S[2];
+    out.push([Math.asin(Math.max(-1,Math.min(1,y)))/rad,Math.atan2(x,z)/rad]);}
+  return out;
+}
 function gbOverlay(){
   const c=$('#gbOv'),ctx=c.getContext('2d');ctx.setTransform(GB.dpr,0,0,GB.dpr,0,0);ctx.clearRect(0,0,GB.W,GB.H);
   ctx.lineWidth=1;ctx.strokeStyle='rgba(255,255,255,.22)';
   for(let lo=-180;lo<180;lo+=30){ctx.beginPath();const l=[];for(let la=-88;la<=88;la+=4)l.push([la,lo]);gbLine(ctx,l);ctx.stroke();}
   for(let la=-60;la<=60;la+=30){ctx.strokeStyle=la===0?'rgba(255,220,120,.55)':'rgba(255,255,255,.22)';ctx.beginPath();const l=[];for(let lo=-180;lo<=180;lo+=4)l.push([la,lo]);gbLine(ctx,l);ctx.stroke();}
+  if(GB.sol){
+    const ss=gbSol();
+    ctx.save();ctx.lineWidth=2;ctx.strokeStyle='rgba(255,205,90,.9)';ctx.beginPath();gbLine(ctx,terminador(ss.lat,ss.lon,0));ctx.stroke();
+    ctx.lineWidth=1;ctx.setLineDash([4,5]);ctx.strokeStyle='rgba(255,170,80,.45)';ctx.beginPath();gbLine(ctx,terminador(ss.lat,ss.lon,12));ctx.stroke();ctx.restore();
+    const q=gbProj(ss.lat,ss.lon);if(q.v){ctx.font='20px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('☀️',q.x,q.y);}
+  }
   const rt=RT.res&&RT.sel&&RT.res[RT.sel];
   if(rt&&rt.coords&&rt.coords.length>1){
     const k=Math.max(1,Math.floor(rt.coords.length/500));ctx.strokeStyle='#F04A1C';ctx.lineWidth=3;ctx.beginPath();
@@ -7361,8 +7398,11 @@ function gbSelect(p){
   GB.sel={lat:p.lat,lon:p.lon};const d=lastFix?hav([lastFix.lat,lastFix.lon],[p.lat,p.lon]):null;
   let brg='';
   if(lastFix){const b=bearingTo([lastFix.lat,lastFix.lon],[p.lat,p.lon]);brg=` · rumbo inicial ${compassWord(b)} ${Math.round(b)}°`;}
+  let luz='';
+  if(GB.sol){const ss=gbSol(),k=v3.dot(gbC(p.lat*rad,p.lon*rad),ss.v),alt=Math.asin(Math.max(-1,Math.min(1,k)))/rad;
+    luz=alt>0?`☀️ de día (sol a ${Math.round(alt)}°)`:alt>-12?'🌆 crepúsculo':'🌙 de noche';}
   const pn=$('#gbp');
-  pn.innerHTML=`<b>${Math.abs(p.lat).toFixed(2)}° ${p.lat<0?'S':'N'}, ${Math.abs(p.lon).toFixed(2)}° ${p.lon<0?'O':'E'}</b><br><small class="mut">${d!=null?fmtD(d)+' por el camino más corto sobre la esfera'+brg:'Sin GPS: no puedo calcular la distancia desde vos'}</small>
+  pn.innerHTML=`<b>${Math.abs(p.lat).toFixed(2)}° ${p.lat<0?'S':'N'}, ${Math.abs(p.lon).toFixed(2)}° ${p.lon<0?'O':'E'}</b><br><small class="mut">${d!=null?fmtD(d)+' por el camino más corto sobre la esfera'+brg:'Sin GPS: no puedo calcular la distancia desde vos'}${luz?'<br>'+luz:''}</small>
     <div class="row"><button class="btn primary sm" data-g="map">🗺️ Abrir mapa acá</button><button class="btn sm" data-g="tgt">🎯 Seguir distancia</button><button class="btn sm" data-g="x">✕</button></div>`;
   pn.hidden=false;gbKick();
 }
@@ -7449,6 +7489,9 @@ $('#gbX').onclick=()=>closeGlobe();
 $('#gbMe').onclick=()=>{if(!lastFix){toast('Todavía sin GPS',2500);return;}gbFly(lastFix.lat*rad,lastFix.lon*rad,Math.min(GB.D-1,.7),null,null);};
 $('#gbN').onclick=()=>{GB.twisted=false;const v=gbView();gbFly(v.lat,v.lon,GB.D-1,0,null);};
 $('#gbLb').onclick=()=>{GB.lbl=!GB.lbl;S.globeLabels=GB.lbl;saveS();$('#gbLb').style.opacity=GB.lbl?1:.5;gbKick();};
+/* 🌗 día y noche (Hugo, 15-dic: "Quisiera ver la línea de luz y sombra en la vista de globo terráqueo"); prendido por defecto */
+$('#gbSol').onclick=()=>{GB.sol=!GB.sol;S.globeSol=GB.sol;saveS();$('#gbSol').style.opacity=GB.sol?1:.5;gbKick();toast(GB.sol?'🌗 Día y noche: la línea dorada separa el día de la noche (la punteada, fin del crepúsculo)':'🌗 Sin día y noche',3500);};
+setInterval(()=>{if(GB.on&&GB.sol){GB.solC=null;gbKick();}},60000);   // el sol se mueve ¼° por minuto
 $('#gbLy').onclick=()=>{GB.layer=GB_LAYERS[(GB_LAYERS.indexOf(GB.layer)+1)%GB_LAYERS.length];S.globeLayer=GB.layer;saveS();GB.texLayer=GB.layer;GB.tex=false;GB.dt=null;gbKick();gbLoadTex();};
 $('#gbQ').onclick=()=>showFind();
 $('#gbp').addEventListener('click',e=>{
@@ -7459,6 +7502,7 @@ $('#gbp').addEventListener('click',e=>{
 });
 GB.layer=S.globeLayer&&LAYERS[S.globeLayer]?S.globeLayer:'sat';
 GB.lbl=S.globeLabels!==false;$('#gbLb').style.opacity=GB.lbl?1:.5;
+GB.sol=S.globeSol!==false;$('#gbSol').style.opacity=GB.sol?1:.5;
 /* al alejar mucho el mapa plano se pasa solo al globo (se puede apagar en Ajustes) */
 map.on('zoomanim',e=>{
   GBT.a=performance.now();GBT.long=[];
