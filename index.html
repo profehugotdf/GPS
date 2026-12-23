@@ -11001,20 +11001,22 @@ $('#fNorth').onclick=()=>{
 
 function applyNavOp(){document.documentElement.style.setProperty('--navA',String(S.navOp==null?.42:S.navOp));}
 /* ---------- 📡 Seguimiento en vivo: compartir tu posición y seguir a otros ----------
-   Transporte: ntfy.sh (gratis, sin cuentas). Cada mensaje va cifrado (AES-GCM); la clave viaja solo en el link (#…),
-   así el servidor guarda texto ilegible. Los mensajes quedan unas horas en ntfy, por eso quien abre el link tarde ve todo el recorrido. */
-const NTFY='https://ntfy.sh/';
-/* ntfy.sh limita cuántos mensajes manda cada conexión (429): se avisa distinto que "sin señal" */
-let NTFYLIM=0;
-/* cupo de mensajes que queda (se consulta cada 10 min mientras compartís) */
-const NTQ={left:null,lim:null,t:0},NTQ_RES=20;
-async function ntfyCheck(){const u=await ntfyUsage();if(u&&u.left!=null){NTQ.left=u.left;NTQ.lim=u.lim;NTQ.t=Date.now();}}
-setInterval(()=>{if(SH.on&&Date.now()-NTQ.t>10*60000)ntfyCheck();},60000);
-const ntfyLimited=()=>Date.now()-NTFYLIM<10*60000;
-/* uso del servidor desde esta conexión (mensajes enviados y límite) */
-async function ntfyUsage(){
-  try{const r=await fetch(NTFY+'v1/account');if(!r.ok)return null;const j=await r.json();const st=j.stats||{},li=j.limits||{};
-    return {sent:st.messages,left:st.messages_remaining,lim:li.messages,basis:li.basis,emails:st.emails};}catch(e){return null;}
+   Transporte: un servidor propio en Cloudflare (código en servidor/rumbo-grupo.js). Hasta dic-2026 fue ntfy.sh, que el 16-dic
+   dejó de aceptar mensajes mandados desde páginas web de otros sitios (403): el grupo quedaba en "sin señal" con WiFi (Hugo, 23-dic).
+   Cada mensaje va cifrado (AES-GCM); la clave viaja solo en el link (#…), así el servidor guarda texto ilegible.
+   Los mensajes quedan 24 h, por eso quien abre el link tarde ve todo el recorrido. */
+const GSRV='https://rumbo-grupo.hugo-corbalan.workers.dev/';
+/* al fallar un envío se distingue "sin señal" de "hay internet pero el servidor falla". GSF.bad: '' o el motivo */
+const GSF={bad:'',t:0};
+async function gsrvWhy(e){
+  if(e&&e.status){GSF.bad='error '+e.status;return;}
+  if(navigator.onLine===false){GSF.bad='';return;}
+  if(Date.now()-GSF.t<60000)return;GSF.t=Date.now();
+  try{await fetch('https://tile.openstreetmap.org/0/0/0.png?r='+GSF.t,{mode:'no-cors',cache:'no-store'});GSF.bad='no responde';}catch(e2){GSF.bad='';}
+}
+async function gsrvOk(){
+  try{const r=await fetch(GSRV+'v1/health',{cache:'no-store'}),j=await r.json();return r.ok&&j.healthy?'':(j.error||'error '+r.status);}
+  catch(e){await gsrvWhy(e);return GSF.bad||'sin conexión';}
 }
 const SH_MODES={meet:{n:'🤝 Encuentro',d:'un punto cada 10 s, enviados cada 20 s · para reencontrarse',sample:10,send:20},race:{n:'🏃 Carrera',d:'un punto cada 15 s, enviados cada 30 s · para que te sigan en una carrera',sample:15,send:30},trip:{n:'🛶 Travesía',d:'un punto cada 20 s, enviados cada 2 min · ahorra batería',sample:20,send:120},exp:{n:'🏔️ Expedición',d:'un punto cada 30 s, enviados cada 5 min · para un día entero',sample:30,send:300}};
 const b64u={
@@ -11040,9 +11042,11 @@ async function shOpen(str,key){
 }
 const shKeyFrom=raw=>crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt','decrypt']);
 async function shPost(topic,body){
-  const r=await fetch(NTFY+topic,{method:'POST',body,headers:{'Content-Type':'text/plain'}});
-  if(!r.ok){const e=new Error('ntfy '+r.status);e.status=r.status;if(r.status===429){NTFYLIM=Date.now();NTQ.left=0;}throw e;}
-  if(NTQ.left!=null)NTQ.left=Math.max(0,NTQ.left-1);
+  try{
+    const r=await fetch(GSRV+topic,{method:'POST',body,headers:{'Content-Type':'text/plain'}});
+    if(!r.ok){const e=new Error('servidor del grupo '+r.status);e.status=r.status;throw e;}
+    GSF.bad='';GSF.t=0;
+  }catch(e){await gsrvWhy(e);throw e;}
 }
 const shBase=()=>{
   if(!isNative()&&/^https?:/.test(location.protocol)&&!/localhost|127\.0\.0\.1/.test(location.hostname))return location.origin+location.pathname;
@@ -11078,7 +11082,7 @@ async function shStart(o){
   Object.assign(SH,{on:true,group:!!o.group,circ:null,metaOk:false,key:await shKeyFrom(raw),keyB:o.keyB||b64u.enc(raw),topic:o.topic||'rumbo-'+b64u.enc(crypto.getRandomValues(new Uint8Array(12))),
     mode:o.mode||'race',name:o.name||'',sid:o.group?(S.devSid||(S.devSid=uid())):uid(),seq:0,queue:[],lastSample:0,lastSend:0,start:Date.now(),fails:0,lastOk:0,course:o.course?shCourse():null});
   shSave();
-  try{await shMeta();SH.lastOk=Date.now();}catch(e){SH.fails++;toast('Sin conexión por ahora: el seguimiento arranca igual y se envía cuando haya señal',5000);}
+  try{await shMeta();SH.lastOk=Date.now();}catch(e){SH.fails++;toast(GSF.bad?`El servidor del grupo falla (${GSF.bad}): el seguimiento arranca igual y se envía cuando vuelva`:'Sin conexión por ahora: el seguimiento arranca igual y se envía cuando haya señal',5000);}
   if(isNative()&&(!watch||watch.type!=='bg'))try{await startWatch(true,'Compartiendo tu posición');}catch(e){errLog(e)}
   if(lastFix)shTick(lastFix,true);
   shPill();
@@ -11108,8 +11112,6 @@ function shTick(f,force){
     try{localStorage.setItem('rumbo.shq',JSON.stringify(SH.queue.slice(-2000)));}catch(e){errLog(e)}
   }
   let every=M.send;if(SH.bat!=null&&SH.bat<20)every=Math.max(every,120);
-  /* reserva para emergencias: si quedan pocos mensajes gratis, las posiciones salen mucho más espaciadas (o se guardan) */
-  if(NTQ.left!=null){if(NTQ.left<=NTQ_RES)return;if(NTQ.left<NTQ_RES*3)every=Math.max(every,600);}
   if(SH.fails)every=Math.min(300,every*Math.min(4,1+SH.fails));
   /* quieto (te moviste menos de 25 m desde el último envío): solo una señal de vida cada 10 min */
   const lp=SH.lastSentPos;SH.still=!!(lp&&SH.queue.length&&SH.queue.every(q=>hav(lp,q)<25));
@@ -11155,7 +11157,8 @@ function shPill(){
   const ago=SH.lastOk?Math.round((Date.now()-SH.lastOk)/1000):null,M=SH_MODES[SH.mode]||SH_MODES.race;
   const bad=ago==null||ago>Math.max(60,M.send*3);
   p.classList.toggle('bad',bad);
-  p.textContent=NTQ.left!=null&&NTQ.left<NTQ_RES*3&&!ntfyLimited()?`📡 ⚠️ quedan ${NTQ.left} mensajes: ${NTQ.left<=NTQ_RES?'posición en pausa, reservados para emergencias':'posición cada 10 min'}`:`📡 ${bad&&ntfyLimited()?'⚠️ servidor saturado (ntfy) · reintentando':bad?(SH.queue.length?`sin señal · ${SH.queue.length} pts guardados`:'esperando señal'):'en vivo'}${ago!=null&&!bad?` · hace ${ago<60?ago+' s':Math.round(ago/60)+' min'}`:''}`;
+  const pend=SH.queue.length?` · ${SH.queue.length} pts guardados`:'';
+  p.textContent=`📡 ${bad?(GSF.bad?'⚠️ falla el servidor'+pend:pend?'sin señal'+pend:'esperando señal'):'en vivo'}${ago!=null&&!bad?` · hace ${ago<60?ago+' s':Math.round(ago/60)+' min'}`:''}`;
 }
 async function shShareLink(){
   if(SH.group&&GRP.on)return grpShareLink();
@@ -11226,7 +11229,6 @@ async function folStart(topic,keyB){
   folLive();
 }
 function folStop(quiet){
-  if(FOL.es){try{FOL.es.close();}catch(e){errLog(e)}FOL.es=null;}
   clearInterval(FOL.poll);FOL.poll=0;
   if(FOL.on&&!quiet){S.follow=null;saveS();if(/seguir=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);}
   FOL.on=false;folLayer.clearLayers();const f=$('#fol');if(f)f.hidden=true;
@@ -11242,7 +11244,7 @@ async function folHandle(id,msg){
 }
 async function folPoll(all){
   try{
-    const r=await fetch(`${NTFY}${FOL.topic}/json?poll=1&since=${all||!FOL.lastId?'all':FOL.lastId}`);
+    const r=await fetch(`${GSRV}${FOL.topic}/json?poll=1&since=${all||!FOL.lastId?'all':FOL.lastId}`);
     if(!r.ok)throw new Error('http '+r.status);
     const txt=await r.text();
     for(const line of txt.split('\n')){if(!line.trim())continue;let j;try{j=JSON.parse(line);}catch(e){continue;}if(j.event==='message')await folHandle(j.id,j.message);}
@@ -11252,15 +11254,6 @@ async function folPoll(all){
 }
 function folLive(){
   if(!FOL.on)return;
-  try{
-    if(typeof EventSource!=='undefined'){
-      const es=new EventSource(`${NTFY}${FOL.topic}/sse${FOL.lastId?'?since='+FOL.lastId:''}`);
-      es.onmessage=async ev=>{let j;try{j=JSON.parse(ev.data);}catch(e){return;}if(j.event==='message'){await folHandle(j.id,j.message);folSort();folDraw();}};
-      es.onerror=()=>{};
-      FOL.es=es;
-    }
-  }catch(e){errLog(e)}
-  /* por las dudas (redes que cortan las conexiones largas), también se consulta cada 20 s */
   FOL.poll=setInterval(()=>{if(FOL.on)folPoll(false);},20000);
 }
 setInterval(()=>{if(FOL.on)folPanel();},5000);
@@ -11397,7 +11390,7 @@ function showGroup(join){
       <label>Modo</label><div class="chips">${Object.entries(SH_MODES).map(([k,m])=>`<button data-act="md" data-k="${k}" class="${SH.on&&SH.group&&k===SH.mode?'on':''}">${m.n}</button>`).join('')}</div>
       <div class="row" style="margin-top:12px"><button class="btn danger" data-act="out">🚪 Salir del grupo</button></div>
       <p class="mut">Cada uno se ve en el mapa con su color y su nombre. En el panel de abajo, 🎯 al lado de alguien pone la flecha hacia esa persona.</p>
-      <p class="mut" id="ntfyu">📊 Consultando el servidor de avisos…</p>`,
+      <p class="mut" id="gsrvu">📡 Probando el servidor del grupo…</p>`,
       async(a,d,el)=>{
         if(a==='lk')grpShareLink();
         else if(a==='nm'){await grpSetName($('#gnm').value);showGroup();}
@@ -11408,8 +11401,7 @@ function showGroup(join){
         else if(a==='md'){if(SH.on&&SH.group){SH.mode=d.k;shSave();showGroup();}else{closeSheet();await grpShareMe(S.shareName||'',d.k);}}
         else if(a==='out'){if(armed(el)){closeSheet();grpLeave();}}
       });
-    ntfyUsage().then(u=>{const el=$('#ntfyu');if(!el)return;
-      el.textContent=!u?'📊 No pude consultar el servidor de avisos (ntfy.sh)':`📊 Servidor de avisos (ntfy.sh), desde esta conexión: ${u.sent??'?'} mensajes enviados${u.left!=null?`, quedan ${u.left}`:''}${u.lim?` de ${u.lim}`:''}${ntfyLimited()?' · ⚠️ hace poco frenó envíos por exceso':''}.`;});
+    gsrvOk().then(m=>{const el=$('#gsrvu');if(el)el.textContent=m?`⚠️ El servidor del grupo no anda: ${m}. No cuentes con los avisos hasta que vuelva.`:'📡 El servidor del grupo anda bien.';});
     return;
   }
   const st={name:S.shareName||'',mode:'meet'};
@@ -11451,7 +11443,6 @@ async function grpShareMe(name,mode){
   if(!GRP.on)return;
   if(SH.on&&!(SH.group&&SH.topic===GRP.topic))await shStop();
   if(!SH.on)await shStart({name,mode:mode||'meet',topic:GRP.topic,keyB:GRP.keyB,group:true});
-  ntfyCheck();
   grpPanel();
 }
 async function grpJoin(topic,keyB){
@@ -11466,7 +11457,6 @@ async function grpJoin(topic,keyB){
   await grpPoll(true);grpLive();
 }
 function grpLeave(quiet){
-  if(GRP.es){try{GRP.es.close();}catch(e){errLog(e)}GRP.es=null;}
   clearInterval(GRP.poll);GRP.poll=0;
   if(SH.on&&SH.group)shStop();
   if(GRP.tgt)clearTarget();
@@ -11491,7 +11481,7 @@ async function grpHandle(id,msg){
 }
 async function grpPoll(all){
   try{
-    const r=await fetch(`${NTFY}${GRP.topic}/json?poll=1&since=${all||!GRP.lastId?'all':GRP.lastId}`);
+    const r=await fetch(`${GSRV}${GRP.topic}/json?poll=1&since=${all||!GRP.lastId?'all':GRP.lastId}`);
     if(!r.ok)throw new Error('http '+r.status);
     if(all)GD.replay=true;
     try{for(const line of (await r.text()).split('\n')){if(!line.trim())continue;let j;try{j=JSON.parse(line);}catch(e){continue;}if(j.event==='message')await grpHandle(j.id,j.message);}}
@@ -11505,12 +11495,8 @@ async function grpPoll(all){
 }
 function grpLive(){
   if(!GRP.on)return;
-  try{if(typeof EventSource!=='undefined'){const es=new EventSource(`${NTFY}${GRP.topic}/sse${GRP.lastId?'?since='+GRP.lastId:''}`);
-    es.onmessage=async ev=>{let j;try{j=JSON.parse(ev.data);}catch(e){return;}if(j.event==='message'){await grpHandle(j.id,j.message);grpDraw();if(SR.op)srCompute();}};es.onerror=()=>{};GRP.es=es;}}catch(e){errLog(e)}
-  clearInterval(GRP.poll);GRP.poll=setInterval(()=>{if(!GRP.on)return;
-    /* si la conexión en vivo (SSE) está abierta, alcanza con revisar cada 2 min (cada pedido cuenta para el límite de ntfy.sh) */
-    const sse=GRP.es&&GRP.es.readyState===1;if(sse&&Date.now()-(GRP.lastPollT||0)<120000)return;
-    GRP.lastPollT=Date.now();grpPoll(false);},20000);
+  /* cada 10 s: es lo que tarda como mucho en verse un aviso del grupo */
+  clearInterval(GRP.poll);GRP.poll=setInterval(()=>{if(GRP.on)grpPoll(false);},10000);
 }
 setInterval(()=>{if(GRP.on)grpPanel();},5000);
 const grpLast=p=>{for(let i=p.pts.length-1;i>=0;i--)if(p.pts[i])return p.pts[i];return null;};
@@ -14270,7 +14256,7 @@ const gdAgo=s=>s<60?`${Math.max(0,Math.round(s))} s`:s<3600?`${Math.round(s/60)}
 /* --- detección (en el teléfono de quien se mueve) --- */
 function gdOnFix(f){
   /* con la pantalla apagada los temporizadores se frenan: cada lectura del GPS también revisa el grupo y la cuenta regresiva */
-  if(GRP.on&&!(GRP.es&&GRP.es.readyState===1)&&Date.now()-(GD.lastPoll||0)>30000&&document.visibilityState==='hidden'){GD.lastPoll=Date.now();grpPoll(false).catch(errLog);}
+  if(GRP.on&&Date.now()-(GD.lastPoll||0)>30000&&document.visibilityState==='hidden'){GD.lastPoll=Date.now();grpPoll(false).catch(errLog);}
   try{gdTick();}catch(e){errLog(e)}
   if(!gdOn()){GD.hist.length=0;GD.moving=false;GD.movSince=0;GD.stopSince=0;return;}
   if(f.acc!=null&&f.acc>50)return;
@@ -14363,7 +14349,7 @@ async function gdPostAbout(sid,st,extra){
 async function gdSend(msg){
   GD.busy=(GD.busy||0)+1;
   try{await shPost(GRP.topic,await shSeal(msg,GRP.key));}
-  catch(e){GD.pend.push(msg);if(msg.sid===gdMyId()&&(GD_ST[msg.st]||[])[3]>=2){GD.failSt=msg.st;try{gdOverlay();}catch(e2){errLog(e2)}}toast(e&&e.status===429?'⚠️ El servidor de avisos (ntfy.sh) frenó los envíos por exceso de mensajes. Reintento solo en unos minutos; mientras, bajá la frecuencia del grupo a 🛶 Travesía.':e&&e.status?`El servidor de avisos respondió error ${e.status}: reintento solo`:'Sin señal: el aviso sale apenas haya conexión',7000);}
+  catch(e){GD.pend.push(msg);if(msg.sid===gdMyId()&&(GD_ST[msg.st]||[])[3]>=2){GD.failSt=msg.st;try{gdOverlay();}catch(e2){errLog(e2)}}toast(GSF.bad?`⚠️ El aviso NO salió: falla el servidor del grupo (${GSF.bad}). Reintento solo. Si es urgente, usá el teléfono o la radio.`:'Sin señal: el aviso sale apenas haya conexión',7000);}
   finally{GD.busy--;}
 }
 async function gdFlushPend(){if(!GD.pend.length||!GRP.on)return;const p=GD.pend;GD.pend=[];GD.failSt=null;for(const m of p)await gdSend(m);try{gdOverlay();}catch(e){errLog(e)}}

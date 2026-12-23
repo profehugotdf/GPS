@@ -11,7 +11,7 @@ async def main():
         b=await pw.chromium.launch();ctx=await b.new_context()
         async def handler(route):
             req=route.request;url=req.url
-            topic=url.split('ntfy.sh/')[1].split('/')[0].split('?')[0]
+            topic=url.split('rumbo-grupo.hugo-corbalan.workers.dev/')[1].split('/')[0].split('?')[0]
             if req.method=='POST':
                 STORE.append({'id':'m%d'%(len(STORE)+1),'topic':topic,'message':req.post_data});await route.fulfill(status=200,body='{}');return
             since=url.split('since=')[1] if 'since=' in url else 'all'
@@ -19,7 +19,7 @@ async def main():
             if since!='all':
                 ids=[x['id'] for x in arr];arr=arr[ids.index(since)+1:] if since in ids else arr
             await route.fulfill(status=200,body='\n'.join(json.dumps({'id':x['id'],'event':'message','message':x['message']}) for x in arr))
-        await ctx.route('https://ntfy.sh/**',handler)
+        await ctx.route('https://rumbo-grupo.hugo-corbalan.workers.dev/**',handler)
         A=await ctx.new_page();B=await ctx.new_page()
         for p in (A,B):p.on('pageerror',lambda e:errs.append(str(e)));await p.goto('file://'+BUILD+'/harness_grp.html')
         await A.evaluate("(async()=>{const raw=crypto.getRandomValues(new Uint8Array(16));await grpJoin('rumbo-gTEST',b64u.enc(raw));await grpShareMe('Hugo','meet');window.LK=grpLink();})()")

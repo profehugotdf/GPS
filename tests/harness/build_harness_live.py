@@ -27,7 +27,7 @@ Date.now=()=>T.now;
 const STORE=[];let NID=0;window.REALFETCH=window.fetch;
 window.fetch=async(url,o)=>{
   if(T.offline)throw new Error('offline');
-  const m=url.match(/ntfy\\.sh\\/([^/?]+)(\\/json\\?poll=1&since=(.*))?$/);
+  const m=url.match(/workers\\.dev\\/([^/?]+)(\\/json\\?poll=1&since=(.*))?$/);
   if(o&&o.method==='POST'){STORE.push({id:'m'+(++NID),topic:m[1],message:o.body,len:o.body.length});return {ok:true,status:200}}
   const since=m[3];let arr=STORE.filter(x=>x.topic===m[1]);
   if(since&&since!=='all'){const i=arr.findIndex(x=>x.id===since);arr=arr.slice(i+1);}
