@@ -59,6 +59,10 @@ input,select{-webkit-user-select:text;user-select:text}
 #pill i{width:10px;height:10px;border-radius:50%;background:#999;display:block}
 #pill.ok i{background:var(--kelp)} #pill.mid i{background:#E0A100} #pill.bad i{background:var(--buoy)}
 #hud.on ~ #pill{display:none}
+#fogChip{position:fixed;left:10px;top:calc(var(--top) + 54px);z-index:900;border:0;border-radius:16px;padding:6px 11px;background:rgba(12,22,32,.85);color:#fff;font-weight:700;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+#fogChip[hidden]{display:none}
+#hud.on ~ #fogChip{top:auto;bottom:calc(var(--bot) + var(--o104))}
+body.flOn #fogChip{display:none}
 #hHr{font:800 15px var(--num,system-ui);color:#E53935;margin-left:6px}#hHr.old{opacity:.45}
 #banner{position:fixed;left:10px;right:10px;top:calc(var(--top) + 10px);z-index:1200;background:var(--ink);color:#fff;
   border-radius:14px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:600}
@@ -3658,6 +3662,7 @@ function onFix(f){
   const a=Math.round(f.acc||0),cls=a<=10?'ok':a<=25?'mid':'bad';
   const pill=$('#pill');pill.className=cls;pill.lastElementChild.textContent=`GPS ±${a} m`;
   $('#hGps').textContent=`GPS ±${a} m`;
+  if(FOG.on)try{fogFix(f);}catch(e){errLog(e)}
   if(REC.state==='rec'){ingest(f);try{waTick();}catch(e){errLog(e)}}
   else if(S.autoRec&&REC.state==='idle')autoRecCheck(f).catch(errLog);
   try{waPump();}catch(e){errLog(e)}
@@ -14869,6 +14874,154 @@ function gnLine(){
 }
 
 /* ---------- Más, ajustes y backup ---------- */
+/* 🌫️ Niebla de exploración (Hugo, 22-dic, issue #6: "Esta caminata… ¿podríamos hacer el juego de desbloquear o mostrar el mapa?").
+   El mapa se cubre de niebla y se va descubriendo por donde pasás (30 m alrededor). Celdas de la grilla de zoom 22 de Web Mercator
+   (~9,5 m en el ecuador, ~5,5 m en Ushuaia), en bloques de 64×64 = una tesela de zoom 16, guardados como bits en kv 'fog:x/y'
+   (Uint8Array de 512). Cuenta caminando, corriendo, en bici o kayak; en auto o avión no (es un juego de moverse). */
+const FOG={on:false,tiles:new Map(),cells:new Map(),dirty:new Set(),n:0,hoy:0,last:null,layer:null,loaded:false,saveT:0,drawT:0};
+const FOG_R=30,FOG_Z=22,FOG_W=40075016.686;
+function fogXY(lat,lon){const n=2**FOG_Z,s=Math.sin(lat*Math.PI/180);
+  return [Math.floor((lon+180)/360*n),Math.floor((.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n)];}
+function fogCellM(lat){return FOG_W*Math.cos(lat*Math.PI/180)/2**FOG_Z;}
+function fogTile(k,crear){let t=FOG.tiles.get(k);if(!t&&crear){t=new Uint8Array(512);FOG.tiles.set(k,t);}return t;}
+function fogSet(cx,cy){
+  const k=(cx>>6)+'/'+(cy>>6),t=fogTile(k,true),i=((cy&63)<<6)|(cx&63),b=1<<(i&7);
+  if(t[i>>3]&b)return false;t[i>>3]|=b;FOG.dirty.add(k);FOG.cells.delete(k);FOG.n++;return true;
+}
+function fogHas(cx,cy){const t=FOG.tiles.get((cx>>6)+'/'+(cy>>6));if(!t)return false;const i=((cy&63)<<6)|(cx&63);return !!(t[i>>3]&(1<<(i&7)));}
+/* descubre un círculo de r metros alrededor de un punto; devuelve cuántas celdas nuevas */
+function fogMark(lat,lon,r){
+  const [cx,cy]=fogXY(lat,lon),m=fogCellM(lat),rc=Math.max(1,Math.round((r||FOG_R)/m)),r2=rc*rc;let nv=0;
+  for(let dy=-rc;dy<=rc;dy++)for(let dx=-rc;dx<=rc;dx++)if(dx*dx+dy*dy<=r2&&fogSet(cx+dx,cy+dy))nv++;
+  return nv;
+}
+/* descubre a lo largo de un tramo (puntos cada medio radio) */
+function fogSeg(a,b,r){
+  const d=hav([a[0],a[1]],[b[0],b[1]]),n=Math.max(1,Math.ceil(d/((r||FOG_R)*.5)));let nv=0;
+  for(let i=1;i<=n;i++){const t=i/n;nv+=fogMark(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,r);}
+  return nv;
+}
+/* superficie descubierta en m² (cada bloque con el tamaño de celda de su latitud) */
+function fogArea(){
+  let m2=0;
+  for(const [k,t] of FOG.tiles){
+    let c=0;for(let i=0;i<512;i++){let v=t[i];while(v){v&=v-1;c++;}}
+    const y=+k.split('/')[1],lat=Math.atan(Math.sinh(Math.PI*(1-2*(y+.5)/2**(FOG_Z-6))))*180/Math.PI,cm=fogCellM(lat);m2+=c*cm*cm;
+  }
+  return m2;
+}
+const fogTxtA=m2=>m2>=1e6?(m2/1e6).toLocaleString('es-AR',{maximumFractionDigits:2})+' km²':m2>=1e4?(m2/1e4).toLocaleString('es-AR',{maximumFractionDigits:1})+' ha':Math.round(m2).toLocaleString('es-AR')+' m²';
+/* ¿cuenta esta posición? */
+function fogCuenta(f){
+  if(!f||!(f.acc==null||f.acc<=35))return false;
+  if(f.speed!=null&&f.speed>12)return false;                       // más de 43 km/h: auto, colectivo o avión
+  if(REC.state!=='idle'&&(REC.act==='car'||REC.act==='plane'))return false;
+  return true;
+}
+function fogFix(f){
+  if(!FOG.on||!fogCuenta(f)){FOG.last=null;return;}
+  const p=[f.lat,f.lon];let nv;
+  if(FOG.last&&hav(FOG.last,p)<250)nv=fogSeg(FOG.last,p);else nv=fogMark(f.lat,f.lon);
+  FOG.last=p;
+  if(nv){FOG.hoy+=nv*fogCellM(f.lat)**2;fogGuardarLuego();fogRedibujarLuego();fogChip();}
+}
+function fogGuardarLuego(){if(!FOG.saveT)FOG.saveT=setTimeout(fogGuardar,4000);}
+async function fogGuardar(){
+  FOG.saveT=0;const ks=[...FOG.dirty];FOG.dirty.clear();
+  for(const k of ks){try{await DB.put('kv','fog:'+k,FOG.tiles.get(k));}catch(e){FOG.dirty.add(k);errLog(e,'fog guardar',true);}}
+}
+async function fogCargar(){
+  if(FOG.loaded)return;FOG.loaded=true;
+  try{for(const key of await DB.keys('kv','fog:')){const v=await DB.get('kv',key);if(v&&v.length===512)FOG.tiles.set(key.slice(4),new Uint8Array(v));}}catch(e){errLog(e,'fog cargar')}
+}
+/* lista de celdas descubiertas de un bloque (se guarda hasta que cambia) */
+function fogCeldas(k){
+  let l=FOG.cells.get(k);if(l)return l;const t=FOG.tiles.get(k);l=[];
+  if(t)for(let i=0;i<4096;i++)if(t[i>>3]&(1<<(i&7)))l.push(i);
+  FOG.cells.set(k,l);return l;
+}
+/* dibuja la niebla de una tesela del mapa (256 px, zoom z): todo tapado y se borran las celdas descubiertas */
+function fogDrawTile(cv,c){
+  const ctx=cv.getContext('2d'),W=cv.width,sc=W/256;ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,W);
+  ctx.globalCompositeOperation='source-over';ctx.fillStyle='rgba(12,22,32,.80)';ctx.fillRect(0,0,W,W);
+  ctx.globalCompositeOperation='destination-out';
+  const sh=FOG_Z-c.z,cpx=256*2**(c.z-FOG_Z)*sc,x0=c.x*2**sh,y0=c.y*2**sh,span=2**sh;   // celdas de zoom 22 que entran en la tesela
+  const bx0=x0>>6,by0=y0>>6,bx1=(x0+span-1)>>6,by1=(y0+span-1)>>6;
+  const draw=(k,bx,by)=>{
+    const l=fogCeldas(k);if(!l.length)return;
+    if(cpx<2.5){for(const i of l){const x=((bx<<6)+(i&63)-x0)*cpx,y=((by<<6)+(i>>6)-y0)*cpx;ctx.fillRect(x,y,Math.max(cpx,1),Math.max(cpx,1));}return;}
+    ctx.fillStyle='rgba(0,0,0,.55)';ctx.beginPath();
+    for(const i of l){const x=((bx<<6)+(i&63)-x0+.5)*cpx,y=((by<<6)+(i>>6)-y0+.5)*cpx;ctx.moveTo(x+cpx*1.1,y);ctx.arc(x,y,cpx*1.1,0,6.2832);}
+    ctx.fill();ctx.fillStyle='#000';ctx.beginPath();
+    for(const i of l){const x=((bx<<6)+(i&63)-x0)*cpx,y=((by<<6)+(i>>6)-y0)*cpx;ctx.rect(x-.3,y-.3,cpx+.6,cpx+.6);}
+    ctx.fill();
+  };
+  ctx.fillStyle='#000';
+  if((bx1-bx0+1)*(by1-by0+1)<=FOG.tiles.size){for(let by=by0;by<=by1;by++)for(let bx=bx0;bx<=bx1;bx++){const k=bx+'/'+by;if(FOG.tiles.has(k))draw(k,bx,by);}}
+  else for(const k of FOG.tiles.keys()){const [bx,by]=k.split('/').map(Number);if(bx>=bx0&&bx<=bx1&&by>=by0&&by<=by1)draw(k,bx,by);}
+  ctx.globalCompositeOperation='source-over';
+}
+function fogRedibujarLuego(){if(!FOG.drawT)FOG.drawT=setTimeout(()=>{FOG.drawT=0;fogRedibujar();},1200);}
+function fogRedibujar(){
+  const ly=FOG.layer;if(!ly||!ly._tiles)return;
+  for(const k in ly._tiles){const t=ly._tiles[k];if(t&&t.el&&t.coords)try{fogDrawTile(t.el,t.coords);}catch(e){errLog(e)}}
+}
+function fogCapa(){
+  if(FOG.layer)return FOG.layer;
+  const Capa=L.GridLayer.extend({createTile(c){const cv=document.createElement('canvas'),k=Math.min(devicePixelRatio||1,2);cv.width=cv.height=Math.round(256*k);try{fogDrawTile(cv,c);}catch(e){errLog(e)}return cv;}});
+  FOG.layer=new Capa({pane:'overlayPane',zIndex:450,maxZoom:22,updateWhenZooming:false,keepBuffer:2});
+  return FOG.layer;
+}
+function fogChip(){
+  let e=$('#fogChip');
+  if(!FOG.on){if(e)e.hidden=true;return;}
+  if(!e){e=document.createElement('button');e.id='fogChip';e.onclick=()=>showFog();document.body.appendChild(e);}
+  e.hidden=false;e.textContent=`🌫️ ${fogTxtA(fogArea())}`+(FOG.hoy>=1?` · hoy +${fogTxtA(FOG.hoy)}`:'');
+}
+async function fogPrender(v){
+  FOG.on=v;S.fog=v;saveS();
+  if(v){await fogCargar();try{fogCapa().addTo(map);}catch(e){errLog(e,'fog capa',true);}if(lastFix)fogFix(lastFix);}
+  else{try{if(FOG.layer)map.removeLayer(FOG.layer);}catch(e){errLog(e)}FOG.last=null;}
+  fogChip();
+}
+/* descubre con los recorridos guardados (salvo auto y avión, si no se pide) */
+async function fogDeTracks(conAuto,prog){
+  let ks=[];try{ks=await DB.keys('kv','track:');}catch(e){errLog(e)}
+  let nt=0,nv=0,i=0;
+  for(const k of ks){
+    i++;let tr=null;try{tr=await DB.get('kv',k);}catch(e){errLog(e)}
+    if(!tr||!tr.pts||tr.pts.length<2)continue;
+    if(tr.act==='plane'||(tr.act==='car'&&!conAuto))continue;
+    let a=null,v=0;
+    for(const p of tr.pts){const q=[p[0],p[1]];if(a&&hav(a,q)<250)v+=fogSeg(a,q);else v+=fogMark(q[0],q[1]);a=q;}
+    nt++;nv+=v;if(prog)prog(i,ks.length);
+    if(i%5===0)await new Promise(r=>setTimeout(r,0));
+  }
+  await fogGuardar();fogRedibujar();fogChip();
+  return {nt,nv};
+}
+async function fogBorrar(){
+  const ks=[...FOG.tiles.keys()];FOG.tiles.clear();FOG.cells.clear();FOG.dirty.clear();FOG.hoy=0;
+  try{await DB.delMany('kv',ks.map(k=>'fog:'+k));}catch(e){errLog(e,'fog borrar',true);}
+  fogRedibujar();fogChip();
+}
+async function showFog(){
+  await fogCargar();
+  openSheet('🌫️ Niebla de exploración',`<p>El mapa se tapa con niebla y se va descubriendo por donde pasás caminando, corriendo, en bici o en kayak (30 m a tu alrededor). En auto o avión no cuenta. Es para salir a explorar calles y senderos nuevos: ¿quién descubre más?</p>
+    <div class="item"><b>Descubierto</b><span>${fogTxtA(fogArea())}${FOG.hoy>=1?' · hoy +'+fogTxtA(FOG.hoy):''}</span></div>
+    <label class="chk"><input type="checkbox" id="fogOn" ${FOG.on?'checked':''}> Mostrar la niebla y descubrir mientras me muevo</label>
+    <div class="row"><button class="btn" data-act="tr">🗺️ Descubrir con mis recorridos guardados</button></div>
+    <label class="chk"><input type="checkbox" id="fogCar"> Contar también los recorridos en auto</label>
+    <p class="mut" id="fogMsg">Se guarda en este teléfono. Cada uno tiene su propia niebla.</p>
+    <div class="row"><button class="btn sm" data-act="del">🗑️ Borrar lo descubierto</button></div>`,
+    async a=>{
+      if(a==='tr'){const m=$('#fogMsg');m.textContent='Descubriendo…';const r=await fogDeTracks($('#fogCar').checked,(i,n)=>{m.textContent=`Descubriendo… ${i} de ${n}`;});
+        m.textContent=`Listo: ${r.nt} recorrido${r.nt===1?'':'s'}. Descubierto en total: ${fogTxtA(fogArea())}.`;if(!FOG.on)await fogPrender(true);const c=$('#fogOn');if(c)c.checked=true;}
+      else if(a==='del'){const b=document.querySelector('[data-act=del]');if(!b.dataset.ok){b.dataset.ok=1;b.textContent='¿Seguro? Tocá de nuevo para borrar todo';return;}await fogBorrar();closeSheet();toast('🌫️ Niebla nueva: todo tapado otra vez',3000);}
+    });
+  const c=$('#fogOn');if(c)c.onchange=()=>fogPrender(c.checked);
+}
+if(S.fog)setTimeout(()=>fogPrender(true).catch(errLog),300);
 function showMoreMenu(){
   openSheet('Más',`<div class="grid3">
     <button class="btn big" data-act="tracks">📂<br>Tracks</button>
@@ -14882,13 +15035,14 @@ function showMoreMenu(){
     <button class="btn big" data-act="back">🆘<br>Retorno seguro</button>
     <button class="btn big" data-act="wx">☁️<br>Clima</button>
     <button class="btn big" data-act="globe">🌍<br>Globo</button>
+    <button class="btn big" data-act="fog">🌫️<br>Explorar</button>
     <button class="btn big" data-act="v3d">🏔️<br>Relieve 3D</button>
     <button class="btn big" data-act="share">📡<br>${SH.on?'Compartiendo':'Compartir en vivo'}</button>
     <button class="btn big" data-act="follow">👀<br>Seguir a alguien</button>
     <button class="btn big" data-act="group">👥<br>Grupo en vivo${GRP.on?' ✓':''}</button>
     <button class="btn big" data-act="watch">⌚<br>Avisos al reloj${waCfg().on?' ✓':''}</button>
     <button class="btn big" data-act="set">⚙️<br>Ajustes</button></div>`,
-    a=>{if(a==='v3d'){closeSheet();open3D();}else if(a==='group')showGroup();else if(a==='watch')showWatch();else if(a==='share')showShare();else if(a==='follow')showFollowAsk();else if(a==='globe'){closeSheet();openGlobe();}else if(a==='meas')openMeasure();else if(a==='back')showSafeReturn();else if(a==='wx')showWeather(null);else if(a==='tracks')showTracks();else if(a==='prs')showRecords();else if(a==='fly')flStart();else if(a==='gnss')showGnss();else if(a==='fix')showFix();else if(a==='ovl')showOvl();else if(a==='maps')showMapMgr();else if(a==='set')showMore();});
+    a=>{if(a==='v3d'){closeSheet();open3D();}else if(a==='group')showGroup();else if(a==='watch')showWatch();else if(a==='share')showShare();else if(a==='follow')showFollowAsk();else if(a==='globe'){closeSheet();openGlobe();}else if(a==='fog')showFog();else if(a==='meas')openMeasure();else if(a==='back')showSafeReturn();else if(a==='wx')showWeather(null);else if(a==='tracks')showTracks();else if(a==='prs')showRecords();else if(a==='fly')flStart();else if(a==='gnss')showGnss();else if(a==='fix')showFix();else if(a==='ovl')showOvl();else if(a==='maps')showMapMgr();else if(a==='set')showMore();});
 }
 function showMore(){
   const chips=(id,cur,opts)=>`<div class="chips">${opts.map(([k,n])=>`<button data-act="${id}" data-k="${k}" class="${k===cur?'on':''}">${n}</button>`).join('')}</div>`;
