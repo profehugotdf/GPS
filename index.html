@@ -1185,7 +1185,18 @@ function sampleDem(tiles,z,lat,lon){
 }
 
 /* Perfil de cada tramo: por modo, si se puede pasar, sentido único (0 doble, 1 a favor, −1 en contra) y velocidad (m/s) */
+/* 🔒 calles privadas (Hugo, 27-dic, barrio Palas Atenea): entran a la red con priv:true en cada modo. Sin "Tengo acceso" (edit 'pv') solo sirven
+   para salir o llegar (Graph.pass + privReach); "no" sigue cerrado para todos. */
+const PRIVK=['access','foot','bicycle','vehicle','motor_vehicle','motorcar'];
 function wayProfile(t,c){
+  const out=wayProfile0(t,c);
+  if(!t.highway||!PRIVK.some(k=>t[k]==='private'))return out;
+  const t2=Object.assign({},t);for(const k of PRIVK)if(t2[k]==='private')delete t2[k];
+  const o2=wayProfile0(t2,c);
+  for(const m of MODES)if(!out[m].ok&&o2[m].ok)out[m]=Object.assign({},o2[m],{priv:true});
+  return out;
+}
+function wayProfile0(t,c){
   if(t.route==='ferry'&&!t.highway){
     const no=v=>NOACC.has(v),base=!no(t.access);
     return {foot:{ok:base&&!no(t.foot),ow:0,v:1},bike:{ok:base&&!no(t.bicycle),ow:0,v:1},
@@ -1276,8 +1287,8 @@ class Graph{
     /* corrección tuya: por la banquina de esta ruta se puede ir a pie y en bici (aunque OpenStreetMap diga que no) */
     const A=this.cfg.acc;
     if(A&&(tags.ref&&A.refs.has(tags.ref)||tags.name&&A.names.has(tags.name))){
-      if(!prof.foot.ok)prof.foot={ok:true,ow:0,v:(this.cfg.vFoot||5)/3.6*.85};
-      if(!prof.bike.ok)prof.bike={ok:true,ow:prof.car.ok?prof.car.ow:0,v:(this.cfg.vBike||18)/3.6*.9};
+      if(!prof.foot.ok||prof.foot.priv)prof.foot={ok:true,ow:0,v:(this.cfg.vFoot||5)/3.6*.85};
+      if(!prof.bike.ok||prof.bike.priv)prof.bike={ok:true,ow:prof.car.ok?prof.car.ow:0,v:(this.cfg.vBike||18)/3.6*.9};
     }
     if(!MODES.some(m=>prof[m].ok))return -1;
     const nodes=osm.map((o,i)=>this.node(o,pts[i][0],pts[i][1]));
@@ -1434,12 +1445,22 @@ class Graph{
     return w;
   }
   /* velocidad (m/s) si el tramo se puede recorrer en ese sentido (d=+1 de a hacia b), si no 0 */
+  /* 🔑 calle privada que marcaste con "Tengo acceso" (o habilitada a pie y en bici) */
+  granted(e,mode){const c=this.cfg;return !!(e.blk&&(c.pv&&c.pv.has(e.blk)||mode!=='car'&&c.acc&&c.acc.segs.has(e.blk)));}
+  isPriv(e,mode){return !!this.W[e.w].prof[mode].priv&&!this.granted(e,mode);}
+  /* tramos privados conectados entre sí desde un nodo (el barrio cerrado del que se sale o al que se llega) */
+  privReach(nd,mode,out){
+    const st=[nd],seen=new Set(st);out=out||new Set();
+    while(st.length){const u=st.pop();for(const ei of this.adj[u]){const e=this.E[ei];if(!e.alive||!this.W[e.w].prof[mode].priv)continue;out.add(ei);const o=e.a===u?e.b:e.a;if(!seen.has(o)){seen.add(o);st.push(o);}}}
+    return out;
+  }
   pass(e,mode,d){
     const p=this.W[e.w].prof[mode];
     if(!p.ok){ /* tramo que corregiste: a pie y en bici por la banquina */
       if(mode!=='car'&&this.cfg.acc&&e.blk&&this.cfg.acc.segs.has(e.blk)&&!(e.ban&&e.ban[mode]))return mode==='foot'?(this.cfg.vFoot||5)/3.6*.85:(this.cfg.vBike||18)/3.6*.9;
       return 0;
     }
+    if(p.priv&&this.pvOk&&!this.pvOk.has(e.i)&&!this.granted(e,mode))return 0;   /* 🔒 privada: solo para salir o llegar */
     if(e.ban&&e.ban[mode])return 0;                 /* dentro de una zona donde no se puede entrar */
     let ow=p.ow;const o=e.ov;
     if(o){
@@ -1725,23 +1746,39 @@ function makeSteps(G,edges,mode){
   out.push({text:'Llegaste a tu destino',dist:0,k0:edges.length,ico:'🏁',kind:'end'});
   return out;
 }
+/* Una punta va por una calle privada solo si queda bastante más cerca que la pública (PRIV_GAP m); si por ahí no hay camino, se prueba con la pública */
+const PRIV_GAP=15;
 function findRoute(G,mode,from,to,pref){
-  pref=pref||'fast';
+  let r;
+  try{
+    for(const [a,b] of [[1,1],[1,0],[0,1],[0,0]]){
+      const q=findRoute1(G,mode,from,to,pref,a,b);
+      if(!r||!q.err)r=q;
+      if(!q.err||!(q.pvA||q.pvB))break;
+    }
+  }finally{G.pvOk=null;}
+  return r;
+}
+function findRoute1(G,mode,from,to,pref,pvA,pvB){
+  pref=pref||'fast';G.pvOk=null;
   const okE=e=>G.pass(e,mode,1)>0||G.pass(e,mode,-1)>0;
   /* se busca primero muy cerca (500 m) y, si no hay calle, cada vez más lejos: en un viaje largo con solo las rutas principales
      guardadas, el origen y el destino suelen estar a varios km de la red; ese tramo se une en línea recta y se avisa */
-  const snap=p=>{
+  const pub=e=>okE(e)&&!G.isPriv(e,mode);
+  const snap=(p,pv)=>{
     for(const R of [500,3000,15000,60000]){
-      const h=G.nearestEdge(p.lat,p.lon,R,okE);if(!h)continue;
-      const e=G.E[h.ei];let nd;
+      let h=G.nearestEdge(p.lat,p.lon,R,pv?okE:pub);if(!h)continue;
+      if(pv&&G.isPriv(G.E[h.ei],mode)){const h2=G.nearestEdge(p.lat,p.lon,Math.min(R,h.d+PRIV_GAP),pub);if(h2)h=h2;}
+      const e=G.E[h.ei],priv=G.isPriv(e,mode);let nd;
       if(h.t<=0.02)nd=e.a;else if(h.t>=0.98)nd=e.b;else nd=G.split(h.ei,h.t,h.lat,h.lon);
-      return {nd,off:h.d};
+      return {nd,off:h.d,priv};
     }
     return null;
   };
-  const A=snap(from);if(!A)return {err:'origen'};
-  const B=snap(to);if(!B)return {err:'destino'};
-  const r=astar(G,mode,A.nd,B.nd,pref);if(!r)return {err:'camino'};
+  const A=snap(from,pvA);if(!A)return {err:'origen'};
+  const B=snap(to,pvB);if(!B)return {err:'destino'};
+  G.pvOk=new Set();if(A.priv)G.privReach(A.nd,mode,G.pvOk);if(B.priv)G.privReach(B.nd,mode,G.pvOk);
+  const r=astar(G,mode,A.nd,B.nd,pref);if(!r)return {err:'camino',pvA:A.priv,pvB:B.priv};
   const vleg=mode==='car'?3:G.cfg.vFoot/3.6,vfar=mode==='car'?11:mode==='bike'?4:G.cfg.vFoot/3.6;
   const legT=o=>o<=500?o/vleg:500/vleg+(o-500)/vfar;          /* los tramos largos hasta la red van por una calle o camino de la zona */
   let timeBack=legT(A.off)+legT(B.off),dist=A.off+B.off,time=legT(A.off)+legT(B.off),stairs=0,up=0,down=0,fDist=0,fTime=0,fNames=[],fUnver=false;
@@ -1776,7 +1813,7 @@ function findRoute(G,mode,from,to,pref){
   }
   const sw=(G.cfg.sig&&G.cfg.sig[mode]||0)*sg;      /* 🚦 espera en los semáforos, a la ida y a la vuelta */
   if(sw){time+=sw;timeBack+=sw;}
-  return {sig:sg,sigWait:sw,sigPts:sgPts,sigK:G.sigKnown,sigOsm:!!G.sigOsm,timeBack,mode,pref,dist,time,avgKmh,avgStops:G.cfg.avgStops||0,offFrom:A.off,offTo:B.off,coords,eids:r.edges.map(x=>x.ei),elen:r.edges.map(x=>G.E[x.ei].len),stairs,steps,up,down,hasZ:G.hasZ,ferry:fDist>0?{dist:fDist,time:fTime,names:fNames,unver:fUnver}:null};
+  return {sig:sg,sigWait:sw,sigPts:sgPts,sigK:G.sigKnown,sigOsm:!!G.sigOsm,timeBack,mode,pref,dist,time,avgKmh,avgStops:G.cfg.avgStops||0,offFrom:A.off,offTo:B.off,privFrom:A.priv,privTo:B.priv,coords,eids:r.edges.map(x=>x.ei),elen:r.edges.map(x=>G.E[x.ei].len),stairs,steps,up,down,hasZ:G.hasZ,ferry:fDist>0?{dist:fDist,time:fTime,names:fNames,unver:fUnver}:null};
 }
 
 /* ====================== GUÍA PASO A PASO ====================== */
@@ -2389,7 +2426,7 @@ function joinRoutes(a,b,via){
   const fa=a.ferry,fb=b.ferry;
   const ferry=(fa||fb)?{dist:(fa?fa.dist:0)+(fb?fb.dist:0),time:(fa?fa.time:0)+(fb?fb.time:0),names:[...(fa?fa.names:[]),...(fb?fb.names:[])],unver:!!((fa&&fa.unver)||(fb&&fb.unver))}:null;
   const o={sig:(a.sig||0)+(b.sig||0),sigWait:(a.sigWait||0)+(b.sigWait||0),sigPts:(a.sigPts||[]).concat(b.sigPts||[]),sigK:!!(a.sigK||b.sigK),sigOsm:!!(a.sigOsm||b.sigOsm),timeBack:(a.timeBack||a.time)+(b.timeBack||b.time),mode:a.mode,pref:a.pref,dist:a.dist+b.dist,time:a.time+b.time,avgKmh:a.avgKmh,avgStops:a.avgStops,coords:a.coords.concat(b.coords.slice(1)),eids:(a.eids||[]).concat(b.eids||[]),elen:(a.elen||[]).concat(b.elen||[]),stairs:(a.stairs||0)+(b.stairs||0),steps,up:(a.up||0)+(b.up||0),down:(a.down||0)+(b.down||0),hasZ:a.hasZ,ferry,via:true,stayMin:(a.stayMin||0)+(b.stayMin||0)+(via.stay||0),
-    offFrom:a.offFrom||0,offTo:b.offTo||0};
+    offFrom:a.offFrom||0,offTo:b.offTo||0,privFrom:!!a.privFrom,privTo:!!b.privTo};
   if(a.water!==undefined||b.water!==undefined){                 /* kayak: se suman los tramos de agua, de a pie y de lago */
     for(const k of ['water','portage','lake'])o[k]=(a[k]||0)+(b[k]||0);
     o.legs=(a.legs||[]).concat(b.legs||[]);o.fixed=true;
@@ -5170,7 +5207,8 @@ function ensureGraph(opt){
     await new Promise(r=>setTimeout(r,0));
     const acc={refs:new Set(),names:new Set(),segs:new Set()};
     for(const e of edits)if(e.type==='acc'){if(e.scope==='road'){if(e.ref)acc.refs.add(e.ref);else if(e.name)acc.names.add(e.name);}else acc.segs.add(`${e.way}:${e.n1}:${e.n2}`);}
-    G=buildGraph(nets,edits.filter(e=>e.type==='path'),ov,{acc,vFoot:S.vFoot,vBike:S.vBike,carF:S.carF,ferryWait:S.ferryWait,avg:S.timeMode==='avg'?{foot:S.avgFoot/3.6,bike:S.avgBike/3.6,car:S.avgCar/3.6}:null,avgStops:S.avgStops,sig:{foot:Math.max(0,+S.sigFoot||0),bike:Math.max(0,+S.sigBike||0),car:Math.max(0,+S.sigCar||0)},vl:vlSp},{turns:edits.filter(e=>e.type==='turn'),barriers:edits.filter(e=>e.type==='barrier'),signals:edits.filter(e=>e.type==='signal'),areas:edits.filter(e=>e.type==='area')});
+    const pv=new Set();for(const e of edits)if(e.type==='pv')for(const k of e.blks||[])pv.add(k);
+    G=buildGraph(nets,edits.filter(e=>e.type==='path'),ov,{acc,pv,vFoot:S.vFoot,vBike:S.vBike,carF:S.carF,ferryWait:S.ferryWait,avg:S.timeMode==='avg'?{foot:S.avgFoot/3.6,bike:S.avgBike/3.6,car:S.avgCar/3.6}:null,avgStops:S.avgStops,sig:{foot:Math.max(0,+S.sigFoot||0),bike:Math.max(0,+S.sigBike||0),car:Math.max(0,+S.sigCar||0)},vl:vlSp},{turns:edits.filter(e=>e.type==='turn'),barriers:edits.filter(e=>e.type==='barrier'),signals:edits.filter(e=>e.type==='signal'),areas:edits.filter(e=>e.type==='area')});
     G.limited=pk.limited;G.center=center;G.long=longWanted;G.vlFr=vlSp?vlFr:undefined;
     if(longWanted){G.rtFrom=[rt.from.lat,rt.from.lon];G.rtTo=[rt.to.lat,rt.to.lon];G.longInfo=info;}
     if(pk.limited)toast(longWanted?(pk.dropped?`Ruta larga: por memoria quedaron afuera ${pk.dropped} zonas lejos del recorrido`:`Ruta larga: por memoria, ${pk.partial} zona${pk.partial>1?'s':''} cerca de las puntas va${pk.partial>1?'n':''} solo con las calles principales`):`Hay muchas zonas bajadas: por memoria se usan las ${pk.nets.length} más cercanas a donde estás (${pk.dropped} quedaron afuera)`,6000);
@@ -5347,7 +5385,13 @@ function showNetDownload(){
 const depMs=()=>{if(!RT.dep)return Date.now();const [h,m]=RT.dep.split(':').map(Number),d=new Date();d.setHours(h,m,0,0);return d.getTime();};
 const errText=r=>!r?'':r.err==='tramo'?legErr(r):r.err==='origen'?'No hay ninguna calle ni ruta guardada a menos de 60 km del origen. Bajá las calles o la red regional de esa zona.':r.err==='destino'?'No hay ninguna calle ni ruta guardada a menos de 60 km del destino. Bajá las calles o la red regional de esa zona.':r.err==='lejos'?'Es demasiado lejos para este modo: el cálculo se hace solo para el auto.':r.err==='sinred'?'Sin calles guardadas para esta zona.':'No hay un camino conectado entre esos dos puntos con lo que tenés guardado. Si es un viaje largo, revisá que las redes regionales se toquen entre sí; si sabés que el camino existe, agregalo en Correcciones.';
 const kayakErr=(r,m)=>r.err==='tramo'?legErr(r):r.err==='origen'?`No hay ningún río ni lago guardado a menos de ${m==='swim'?'1,5':'8'} km del origen.`:r.err==='destino'?`No hay ningún río ni lago guardado a menos de ${m==='swim'?'1,5':'8'} km del destino.`:r.err==='nocon'?'Los ríos y lagos guardados no se conectan entre el origen y el destino. Revisá que no falte un tramo.':'Sin ríos ni lagos guardados.';
-const offNote=r=>{const o=[];if(r.offFrom>1000)o.push(`el origen está a ${fmtD(r.offFrom)} de la red guardada`);if(r.offTo>1000)o.push(`el destino está a ${fmtD(r.offTo)}`);return o.length?`<br><small style="color:#C0392B">⚠️ ${o.join(' y ')}: ese tramo va en línea recta. Bajá las calles de la zona para el detalle.</small>`:'';};
+const LINE_MIN=25;   // desde cuántos metros sin calle la punta de la ruta se dibuja punteada y se avisa
+const offNote=r=>{const o=[];if(r.offFrom>1000)o.push(`el origen está a ${fmtD(r.offFrom)} de la red guardada`);if(r.offTo>1000)o.push(`el destino está a ${fmtD(r.offTo)}`);const n=[];
+  if(o.length)n.push(`<small style="color:#C0392B">⚠️ ${o.join(' y ')}: ese tramo va en línea recta. Bajá las calles de la zona para el detalle.</small>`);
+  const f=r.offFrom>=LINE_MIN&&r.offFrom<=1000,t=r.offTo>=LINE_MIN&&r.offTo<=1000;
+  if(f||t)n.push(`<small>⋯ ${[f&&`Los primeros ${fmtD(r.offFrom)}`,t&&`${f?'los':'Los'} últimos ${fmtD(r.offTo)}`].filter(Boolean).join(' y ')} van en línea recta: no hay calle guardada hasta ahí.</small>`);
+  if(r.privFrom||r.privTo)n.push(`<small>🔒 ${r.privFrom&&r.privTo?'Sale y llega':r.privFrom?'Sale':'Llega'} por una calle privada. ¿Podés pasar? Marcala en Correcciones → Sentido, cierre o paso.</small>`);
+  return n.map(x=>'<br>'+x).join('');};
 /* Panel semitransparente con los datos de la ruta elegida (tocarlo abre Rutas) */
 function rtPanel(){
   const p=$('#rtp');if(!p)return;
@@ -5364,6 +5408,8 @@ function rtPanel(){
   if(sigTxt(r))bits.push(sigTxt(r));
   if(r.xc)bits.push('🧭 a campo traviesa'+(r.riverX?', cruza un río':''));
   if(isWater(m)&&r.maxOff!=null)bits.push(`${r.coastal?'🏝️ costera a '+r.coastBuf+' m':'➡️ directa'}, hasta ${fmtD(Math.max(10,Math.round(r.maxOff/10)*10))} de la costa`);
+  if(r.privFrom||r.privTo)bits.push(`🔒 ${r.privFrom&&r.privTo?'sale y llega':r.privFrom?'sale':'llega'} por calle privada`);
+  if(r.offTo>=LINE_MIN&&!r.xc&&!isWater(m))bits.push(`⋯ sin calle los últimos ${fmtD(r.offTo)}`);
   if(r.ferry)bits.push('⛴️ ferry');
   if(r.hzs&&r.hzs.length)bits.push(`⚠️ ${r.hzs.length} aviso${r.hzs.length>1?'s':''}`);
   let sp='';
@@ -5459,6 +5505,8 @@ function rtClear(){
   RT.via=null;RT.back=null;RT.res=null;RT.from=null;RT.to=null;RT.cands=[];RT.selCand=null;RT.stops=[];RT.calcFrom=null;RT.alt=null;
   routeLayer.clearLayers();rtPanel();
 }
+/* parte de la ruta por calles y puntas en línea recta (sin calle hasta el origen o el destino) */
+function rtParts(r){const c=r.coords,n=c.length,a=n>2&&r.offFrom>=LINE_MIN,b=n>2&&r.offTo>=LINE_MIN;return {mid:c.slice(a?1:0,b?n-1:n),rect:[a&&c.slice(0,2),b&&c.slice(n-2)].filter(Boolean)};}
 function drawRoute(fit){
   routeLayer.clearLayers();
   const r=RT.res&&RT.res[RT.sel];
@@ -5466,9 +5514,11 @@ function drawRoute(fit){
   if(r&&!r.err){
     const bq=S.roundTrip&&backNow(RT.sel);   // la vuelta, si va por otro lado: en puntos debajo de la ida
     if(bq&&routesDiffer(r,bq)){L.polyline(bq.coords,{color:'#fff',weight:8,opacity:.8,interactive:false}).addTo(routeLayer);L.polyline(bq.coords,{color:MC[RT.sel],weight:5,opacity:.9,dashArray:'2 9',lineCap:'round',interactive:false}).addTo(routeLayer);}
-    L.polyline(r.coords,{color:'#fff',weight:10,opacity:.9,interactive:false}).addTo(routeLayer);
-    const cc=(RT.cands||[]).find(c=>c.route===r);
-    L.polyline(r.coords,{color:(RT.cands&&RT.cands.length>1&&cc)?cc.col:MC[RT.sel],weight:6,interactive:false}).addTo(routeLayer);
+    /* las puntas sin calle (del origen a la red y de la red al destino) van punteadas: son una línea recta, no un camino */
+    const {mid,rect}=rtParts(r);
+    const cc=(RT.cands||[]).find(c=>c.route===r),rc=(RT.cands&&RT.cands.length>1&&cc)?cc.col:MC[RT.sel];
+    if(mid.length>1){L.polyline(mid,{color:'#fff',weight:10,opacity:.9,interactive:false}).addTo(routeLayer);L.polyline(mid,{color:rc,weight:6,interactive:false}).addTo(routeLayer);}
+    for(const q of rect){L.polyline(q,{color:'#fff',weight:8,opacity:.8,interactive:false}).addTo(routeLayer);L.polyline(q,{color:rc,weight:4,dashArray:'1 9',lineCap:'round',interactive:false,className:'rtrecta'}).addTo(routeLayer);}
     ends.push(['A',r.coords[0]],['B',r.coords[r.coords.length-1]]);
   }else{
     if(RT.from)ends.push(['A',[RT.from.lat,RT.from.lon]]);
@@ -5744,6 +5794,7 @@ const editTitle=e=>e.type==='path'?`${KIND_UI[e.kind][0]} ${esc(e.name||KIND_UI[
   :e.type==='barrier'?`⛔ ${esc(e.name||'Barrera')}`
   :e.type==='signal'?`🚦 ${esc(e.name||'Semáforo')}`
   :e.type==='acc'?`🚶🚴 ${esc(e.scope==='road'?(e.ref||e.name||'Ruta'):(e.name||'Tramo'))} · a pie y en bici por la banquina${e.scope==='road'?' (toda la ruta)':' (un tramo)'}`
+  :e.type==='pv'?`🔑 ${esc(e.name||'Calle privada')} · tengo acceso${e.blks.length>1?` (${e.blks.length} tramos)`:''}`
   :`↔️ ${esc(e.name||'Calle')} · ${dirLabel({dir:e.dir,all:e.all})}`;
 const blockGeom=(g,key)=>g.blockEdges(key).map(ei=>{const x=g.E[ei];return [g.lat[x.a],g.lon[x.a],g.lat[x.b],g.lon[x.b]];});
 /* colores distintos para los límites guardados (en orden alfabético, así no se repiten hasta tener más de 10) */
@@ -5827,7 +5878,7 @@ async function drawEdits(){
     let g=null;try{g=await ensureGraph();}catch(er){errLog(er)}
     if(g)for(const e of old){e.geom=blockGeom(g,`${e.way}:${e.n1}:${e.n2}`);if(e.geom.length)await DB.put('kv','edit:'+e.id,e);}
   }
-  for(const e of edits)if(e.type==='acc'&&e.geom)for(const q of e.geom)L.polyline([[q[0],q[1]],[q[2],q[3]]],{color:'#2E7D32',weight:6,opacity:.8,dashArray:'8 6',interactive:false}).addTo(editLayer);
+  for(const e of edits)if((e.type==='acc'||e.type==='pv')&&e.geom)for(const q of e.geom)L.polyline([[q[0],q[1]],[q[2],q[3]]],{color:'#2E7D32',weight:6,opacity:.8,dashArray:'8 6',interactive:false}).addTo(editLayer);
   for(const e of edits)if(e.type==='ov'&&e.geom){
     const col=e.dir==='closed'?'#F04A1C':'#E0A100';
     for(const q of e.geom)L.polyline([[q[0],q[1]],[q[2],q[3]]],{color:col,weight:6,opacity:.8,interactive:false}).addTo(editLayer);
@@ -5941,6 +5992,8 @@ async function pickWayAt(ll){
   PICK=null;banner(null);
   const info={key:e.blk,wid:Number(wid),n1:Number(n1),n2:Number(n2),name:w.name};
   const roadKey=w.tags.ref||w.name||'',A=g.cfg.acc,accOn=!!(A&&(A.segs.has(e.blk)||w.tags.ref&&A.refs.has(w.tags.ref)||!w.tags.ref&&w.name&&A.names.has(w.name)));
+  const privW=MODES.some(m=>w.prof[m].priv),pvE=privW?(await DB.all('kv','edit:')).filter(x=>x.type==='pv'&&(x.blks||[]).includes(e.blk)):[];
+  const pvBlks=()=>{const o=new Set();for(const m of MODES)if(w.prof[m].priv)for(const ei of g.privReach(e.a,m)){const b=g.E[ei].blk;if(b)o.add(b);}o.add(e.blk);return [...o];},pvAll=privW?pvBlks():[];
   const save=async(dir,all)=>{
     const id=`ov_${info.wid}_${info.n1}_${info.n2}`;
     await DB.put('kv','edit:'+id,{type:'ov',id,way:info.wid,n1:info.n1,n2:info.n2,dir,all:!!all,name:info.name,geom:blockGeom(g,e.blk),created:Date.now()});
@@ -5951,6 +6004,9 @@ async function pickWayAt(ll){
     <p class="mut">La flecha amarilla marca el sentido de trazado del mapa. La corrección vale para bici y auto; a pie no cambia, salvo "cerrada para todos".</p>
     <div class="row"><button class="btn" data-act="two">↔️ Doble sentido</button><button class="btn" data-act="fwd">➤ Solo con la flecha</button><button class="btn" data-act="rev">◀ Solo contra la flecha</button></div>
     <div class="row"><button class="btn danger" data-act="cv">⛔ Cerrada a vehículos</button><button class="btn danger" data-act="ca">⛔ Cerrada para todos</button></div>
+    ${privW?`<h3>🔒 Calle privada</h3>${pvE.length?`<p>🔑 <b>Marcaste que tenés acceso</b>: las rutas pasan por acá como por cualquier calle.</p><div class="row"><button class="btn" data-act="pvoff">Quitar mi acceso</button></div>`
+      :`<p class="mut">Rumbo la usa solo para salir o llegar, nunca para cortar camino. Si podés pasar, marcalo (vale en auto, en bici y a pie):</p>
+    <div class="row">${pvAll.length>1?`<button class="btn primary" data-act="pvall">🔑 Tengo acceso a todo el barrio (${pvAll.length} tramos)</button>`:''}<button class="btn${pvAll.length>1?'':' primary'}" data-act="pvseg">🔑 ${pvAll.length>1?'Solo a este tramo':'Tengo acceso'}</button></div>`}`:''}
     ${!w.prof.foot.ok||!w.prof.bike.ok||accOn?`<h3>🚶🚴 A pie y en bici</h3>
     <p class="mut">Según OpenStreetMap: a pie <b>${w.prof.foot.ok?'sí':'no'}</b> · en bici <b>${w.prof.bike.ok?'sí':'no'}</b>${accOn?' · <b>ya lo corregiste</b>':''}. Si en la realidad se puede ir por la banquina o por un costado, habilitalo:</p>
     <div class="row"><button class="btn" data-act="fbseg">Este tramo</button>${roadKey?`<button class="btn primary" data-act="fbroad">Toda la ruta ${esc(roadKey)}</button>`:''}</div>`:''}
@@ -5958,6 +6014,13 @@ async function pickWayAt(ll){
     async(act)=>{
       if(act==='two')save('two');else if(act==='fwd')save('fwd');else if(act==='rev')save('rev');
       else if(act==='cv')save('closed',false);else if(act==='ca')save('closed',true);
+      else if(act==='pvall'||act==='pvseg'){
+        const bl=act==='pvall'?pvAll:[e.blk],bs=new Set(bl),geom=[];
+        for(const x of g.E)if(x.alive&&bs.has(x.blk))geom.push([g.lat[x.a],g.lon[x.a],g.lat[x.b],g.lon[x.b]]);
+        const id='pv_'+e.blk.replace(/:/g,'_');
+        await DB.put('kv','edit:'+id,{type:'pv',id,blks:bl,name:info.name,geom,created:Date.now()});
+        dropGraph();RT.res=null;pickLayer.clearLayers();await drawEdits();toast('🔑 Listo: las rutas ya pueden pasar por ahí. Volvé a calcular la ruta',5000);showFix();}
+      else if(act==='pvoff'){for(const x of pvE)await DB.del('kv','edit:'+x.id);dropGraph();RT.res=null;pickLayer.clearLayers();await drawEdits();toast('Quitado: vuelve a ser privada');showFix();}
       else if(act==='fbseg'||act==='fbroad'){
         const road=act==='fbroad',id=road?'acc_r_'+String(roadKey).replace(/[^\w]+/g,'_'):`acc_${info.wid}_${info.n1}_${info.n2}`;
         await DB.put('kv','edit:'+id,road?{type:'acc',id,scope:'road',ref:w.tags.ref||null,name:w.tags.ref?null:(w.name||null),created:Date.now()}
