@@ -102,7 +102,7 @@ async def main():
         tb=await B.evaluate("$('#grp').innerText.replace(/\\n/g,' | ')");print('   Marta:',tb[:200])
         ok('Paré al baño' in tb and await B.evaluate("T.toasts.some(t=>/Hugo: 🚻 Paré al baño/.test(t))"),'Marta ve “🚻 Paré al baño” (aviso y en la lista)')
         ok(await A.evaluate("GD.snooze>Date.now()+14*60000"),'el Guardián no pregunta por 15 min')
-        await A.evaluate("showGroupMsg();$('#gdtx').value='Nos vemos en el kiosco'");await A.click('#sBody [data-act=tx]');await sync()
+        await A.evaluate("showGroupMsg();$('#gdtx').value='Nos vemos en el kiosco'");await A.evaluate("$('#sBody [data-act=tx]').click()");await sync()
         ok(await B.evaluate("T.toasts.some(t=>/Nos vemos en el kiosco/.test(t))"),'mensaje escrito llega')
         ok(await B.evaluate("grpLayer.items.some(x=>x.t==='mk'&&/gdmk/.test(x.html)&&/💬/.test(x.html))"),'ícono del aviso en el mapa')
         await B.evaluate("$('#grp [data-g=ack]').click()");await sync()

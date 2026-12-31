@@ -413,6 +413,11 @@ body.flOn #hud,body.flOn #pill{display:none}
 .gdmk.lv2,.gdmk.lv3{border-color:#C62828;box-shadow:0 0 0 4px rgba(198,40,40,.35)}
 #grp button.gack{height:26px;min-width:0;padding:0 8px;font-size:12px;margin-top:3px;background:#2E7D32}
 .gdsteps{padding-left:20px;margin:4px 0}.gdsteps li{margin:5px 0}
+.automk{position:relative;transform:translate(-50%,-50%);display:flex;align-items:center}
+.automk span{width:30px;height:30px;border-radius:50%;background:#fff;border:2px solid #1565C0;display:flex;align-items:center;justify-content:center;font-size:17px;box-shadow:0 1px 5px rgba(0,0,0,.4)}
+.automk b{position:absolute;left:32px;white-space:nowrap;background:#1565C0;color:#fff;border-radius:8px;padding:1px 6px;font:800 12px system-ui}
+#grp .ga.g1{flex-wrap:nowrap;gap:5px}#grp .ga.g1 button{flex:1 1 auto;padding:0 5px;white-space:nowrap;font-size:12.5px}
+.chips.pisos button{min-width:46px;min-height:44px;font-size:16px}
 .grpmk{position:relative;transform:translate(-50%,-50%);display:flex;align-items:center}
 .grpmk span{display:block;width:18px;height:18px;border-radius:50%;background:var(--c);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 .grpmk b{position:absolute;left:22px;white-space:nowrap;background:var(--c);color:#fff;border-radius:8px;padding:1px 6px;font:800 12px system-ui;box-shadow:0 1px 3px rgba(0,0,0,.4)}
@@ -11527,7 +11532,7 @@ function grpLeave(quiet){
   clearInterval(GRP.poll);GRP.poll=0;etaLeave();
   if(SH.on&&SH.group)shStop();
   if(GRP.tgt)clearTarget();
-  GRP.on=false;GRP.tgt=null;grpLayer.clearLayers();srLayer.clearLayers();SR.op=null;$('#grp').hidden=true;
+  GRP.on=false;GRP.tgt=null;AQ.ask=null;autoDraw();grpLayer.clearLayers();srLayer.clearLayers();SR.op=null;$('#grp').hidden=true;
   S.group=null;saveS();
   if(/grupo=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search);
   if(!quiet)toast('Saliste del grupo',2500);
@@ -11541,6 +11546,10 @@ async function grpHandle(id,msg){
   if(o.k==='lg'){lugHandle(o);return;}
   if(o.k==='av'){avHandle(o);return;}
   if(o.k==='eta'){etaHandle(o);return;}
+  if(o.k==='aca'){acaHandle(o);return;}
+  if(o.k==='dnd'){dndHandle(o);return;}
+  if(o.k==='ap'){apHandle(o);return;}
+  if(o.k==='auto'){autoHandle(o);return;}
   if(!o.sid)return;
   let p=GRP.people.get(o.sid);
   if(!p){p={sid:o.sid,pts:[],meta:null,bat:null,ended:false,color:grpColor(o.sid)};GRP.people.set(o.sid,p);}
@@ -11569,7 +11578,8 @@ function grpLive(){
   clearInterval(GRP.poll);GRP.poll=setInterval(()=>{if(GRP.on)grpPoll(false);},10000);
 }
 setInterval(()=>{if(GRP.on)grpPanel();},5000);
-const grpLast=p=>{for(let i=p.pts.length-1;i>=0;i--)if(p.pts[i])return p.pts[i];return null;};
+/* último dato de posición: [lat, lon, s, ±m]. Bajo techo puede ser el aproximado (p.ap), si es más nuevo que el último bueno */
+const grpLast=p=>{let l=null;for(let i=p.pts.length-1;i>=0;i--)if(p.pts[i]){l=p.pts[i];break;}return p.ap&&(!l||p.ap[2]>l[2]+20)?p.ap:l;};
 function grpDraw(){
   if(!GRP.on)return;
   grpLayer.clearLayers();lugDraw();
@@ -11578,10 +11588,11 @@ function grpDraw(){
     if(p.sid===SH.sid||p.sid===S.devSid)continue;
     const last=grpLast(p);if(!last)continue;
     if(!GRP.showIdle&&!(p.ck&&(GD_ST[p.ck.st]||[])[3]>=2)&&!etaLate(p)&&(p.ended&&now-last[2]>1800||now-last[2]>2*3600))continue;
-    const stale=p.ended||now-last[2]>600,col=stale?'#888':p.color,nm=(p.meta&&p.meta.name)||'Sin nombre';
+    const stale=p.ended||now-last[2]>600,col=stale?'#888':p.color,nm=(p.meta&&p.meta.name)||'Sin nombre',ap=last===p.ap,ac=acaOn(p);
+    if(ap)L.circle([last[0],last[1]],{radius:last[3],color:col,weight:2,dashArray:'6 6',fillColor:col,fillOpacity:.1,interactive:false}).addTo(grpLayer);
     const tail=p.pts.filter(q=>last[2]-q[2]<=1800).map(q=>[q[0],q[1]]);
     if(tail.length>1){L.polyline(tail,{color:'#fff',weight:6,opacity:.8,interactive:false}).addTo(grpLayer);L.polyline(tail,{color:col,weight:3.5,interactive:false}).addTo(grpLayer);}
-    L.marker([last[0],last[1]],{interactive:false,zIndexOffset:1700,icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="grpmk${stale?' old':''}" style="--c:${col}"><span></span><b>${esc(nm)}</b></div>`})}).addTo(grpLayer);
+    L.marker([last[0],last[1]],{interactive:false,zIndexOffset:1700,icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="grpmk${stale||ap?' old':''}" style="--c:${col}"><span></span><b>${esc(nm)}${ac&&acaTxt(ac)?' · '+esc(acaTxt(ac)):''}${ap?` · ±${fmtD(last[3])}`:''}</b></div>`})}).addTo(grpLayer);
     all.push([last[0],last[1]]);
     if(GRP.tgt===p.sid)setTarget(last[0],last[1],nm);
     /* donde avisó (baño, pausa, vuelco…): un ícono en el mapa que se va solo al rato */
@@ -11609,7 +11620,7 @@ function grpPanel(){
   }).join('');
   el.classList.toggle('min',GRP.min);
   el.innerHTML=`<div class="gh" data-g="m"><b>👥 Grupo · ${all.length-hid.length+1}</b><small>${GRP.netOk===false?'⚠️ sin conexión':SH.on&&SH.group?`vos: ${SH.name?esc(SH.name):'<u>Sin nombre ✏️</u>'}`:'solo mirando'}</small><span>${GRP.min?'▲':'▼'}</span></div>
-    ${etaBanner()}${gdBanner()}${etaMyRow()}${GRP.min?'':`${rows||'<div class="gr"><small>Esperando a los demás… mandales el link.</small></div>'}${hid.length?`<div class="gr" data-g="idle"><small>${GRP.showIdle?'▲ Ocultar':'▼ Mostrar'} ${hid.length} inactivo${hid.length>1?'s':''} (dejaron de compartir o sin datos hace más de 2 h)</small></div>`:''}${SR.op?(()=>{const m=srSummary();return `<div class="gr" data-g="s"><small>🔎 Búsqueda: ✅ ${m.c.ok} · 🟡 ${m.c.curso} · 🔴 ${m.c.pend}${m.c.redo?` · 🔁 ${m.c.redo}`:''} de ${m.n} sectores</small></div>`;})():''}<div class="ga"><button data-g="msg" class="gmsg">💬 Avisar</button><button data-g="gd">🛟${gdOn()?'':' (apagado)'}</button><button data-g="l">📤 Invitar</button><button data-g="s">🔎 Búsqueda</button><button data-g="o">⚙️ Grupo</button><button data-g="x">✕ Salir</button></div>`}`;
+    ${etaBanner()}${gdBanner()}${aqBanner()}${etaMyRow()}${GRP.min?'':`${aqMyRow()}${rows+aqNoPos()||'<div class="gr"><small>Esperando a los demás… mandales el link.</small></div>'}${hid.length?`<div class="gr" data-g="idle"><small>${GRP.showIdle?'▲ Ocultar':'▼ Mostrar'} ${hid.length} inactivo${hid.length>1?'s':''} (dejaron de compartir o sin datos hace más de 2 h)</small></div>`:''}${SR.op?(()=>{const m=srSummary();return `<div class="gr" data-g="s"><small>🔎 Búsqueda: ✅ ${m.c.ok} · 🟡 ${m.c.curso} · 🔴 ${m.c.pend}${m.c.redo?` · 🔁 ${m.c.redo}`:''} de ${m.n} sectores</small></div>`;})():''}${autoRow()}<div class="ga g1"><button data-g="aca" class="gmsg">📍 Estoy acá</button><button data-g="dnd" class="gmsg">❓ ¿Dónde estás?</button><button data-g="msg" class="gmsg">💬 Avisar</button></div><div class="ga"><button data-g="gd">🛟${gdOn()?'':' (apagado)'}</button><button data-g="l">📤 Invitar</button><button data-g="s">🔎 Búsqueda</button><button data-g="o">⚙️ Grupo</button><button data-g="x">✕ Salir</button></div>`}`;
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('#grp [data-g]');if(!b)return;
@@ -11624,6 +11635,11 @@ document.addEventListener('click',e=>{
   else if(g==='gd')showGuard();
   else if(g==='etaok')etaEnd('ok');
   else if(g==='etao')showEta();
+  else if(g==='aca')showAca();
+  else if(g==='acaoff')acaOff();
+  else if(g==='dnd')dndAsk();
+  else if(g==='dndno'){AQ.ask=null;grpPanel();}
+  else if(g==='auto')showAuto();
   else if(g==='msg')showGroupMsg();
   else if(g==='ack'&&p&&p.ck){gdPostAbout(p.sid,'ack',{id:p.ck.id});toast(`👍 Le avisaste a ${gdPname(p)} que lo viste`,2500);}
   else if(g==='e'&&p)gdProtocol(p.sid);
@@ -14327,6 +14343,8 @@ const gdAgo=s=>s<60?`${Math.max(0,Math.round(s))} s`:s<3600?`${Math.round(s/60)}
 
 /* --- detección (en el teléfono de quien se mueve) --- */
 function gdOnFix(f){
+  if(f.acc!=null&&f.acc<=35){AQ.good=f;AQ.goodT=Date.now();}
+  try{apTick(f);}catch(e){errLog(e)}
   /* con la pantalla apagada los temporizadores se frenan: cada lectura del GPS también revisa el grupo y la cuenta regresiva */
   if(GRP.on&&Date.now()-(GD.lastPoll||0)>30000&&document.visibilityState==='hidden'){GD.lastPoll=Date.now();grpPoll(false).catch(errLog);}
   try{gdTick();avMove(f);}catch(e){errLog(e)}
@@ -14774,7 +14792,7 @@ function avSay(ic,t,extra){
   avNote(`${ic} ${t}`,extra||'');
 }
 function avReset(topic){
-  Object.assign(AV,{st:{},pd:{},late:{},rem:{}});GRP.lgT=0;
+  Object.assign(AV,{st:{},pd:{},late:{},rem:{}});GRP.lgT=0;AQ.ask=null;AQ.ap=null;
   try{const o=JSON.parse(localStorage.getItem('rumbo.lugst')||'null');if(o&&o.topic===topic&&Date.now()-o.t<12*3600e3)AV.st=o.st||{};}catch(e){errLog(e)}
 }
 const avSaveSt=()=>{try{localStorage.setItem('rumbo.lugst',JSON.stringify({topic:GRP.topic,t:Date.now(),st:AV.st}));}catch(e){errLog(e)}};
@@ -14843,7 +14861,7 @@ function avBat(p,b0){
 }
 /* lo que se ve en la fila de cada uno */
 function avRow(p){
-  const out=[],e=p.eta;
+  const out=aqRow(p),e=p.eta;
   if(p.at)out.push(`<span class="gck" style="background:#00897B">📍 en ${esc(p.at)}</span>`);
   if(p.bat!=null&&p.bat<=15)out.push(`<span class="gck" style="background:#D84315">🪫 batería baja</span>`);
   if(e&&e.st==='on'&&!etaLate(p)&&Date.now()<e.at+e.gr*60000)out.push(`<span class="gck" style="background:#5E35B1">🕐 llega ${hhmm(e.at)}${e.to?' a '+esc(e.to):''}</span>`);
@@ -14988,6 +15006,200 @@ async function showLugares(){
     t=>{if(t.id==='lugn')st.n=t.value;else if(t.id==='lugyo'){S.avYo=t.checked;saveS();}else if(t.id==='lugrx'){S.avLug=t.checked;saveS();}});
   draw();
 }
+/* ---------- 📍 "Estoy acá", ❓ "¿Dónde estás?", posición aproximada bajo techo y 🚗 "Dejé el auto acá" (Hugo, 31-dic: encontrarse en un shopping) ----------
+   Mensajes propios del grupo: 'aca' (piso y referencia), 'dnd' (pregunta), 'ap' (posición de más de 60 m de error) y 'auto'. Nunca por k:'ck'.
+   Los puntos malos van aparte de los buenos: no entran en p.pts (recorrido, búsqueda), solo en p.ap. */
+const AQ={ask:null,good:null,goodT:0,apT:0,ap:null,apBusy:false};
+const ACA_MS=2*3600e3,DND_MS=30*60000,AUTO_MS=24*3600e3,AP_MAX=500,AQ_NID=699001;
+const PISOS=[-3,-2,-1,0,1,2,3,4,5,6];
+const pisoN=n=>n===0?'planta baja':n<0?`${-n}.º subsuelo`:n===1||n===3?`${n}.er piso`:`${n}.º piso`;
+const pisoOk=n=>Number.isInteger(n)&&n>=-9&&n<=99?n:null;
+const posOk=q=>Array.isArray(q)&&Math.abs(q[0])<=90&&Math.abs(q[1])<=180?[+q[0],+q[1]]:null;
+const acaTxt=o=>[o.piso!=null?pisoN(o.piso):'',o.txt||''].filter(Boolean).join(' · ');
+const cap1=s=>s?s[0].toUpperCase()+s.slice(1):s;
+const pisoChips=v=>`<div class="chips pisos">${PISOS.map(n=>`<button data-act="piso" data-k="${n}" class="${v===n?'on':''}" aria-label="${pisoN(n)}">${n===0?'PB':n<0?'−'+-n:n}</button>`).join('')}</div>`;
+/* sigue valiendo: hasta 2 h, si no lo borró, no dejó de compartir y no se fue lejos después */
+function acaOn(p){
+  const a=p&&p.aca;if(!a||a.st==='off'||p.ended||Date.now()-a.t>ACA_MS)return null;
+  const l=p.pts[p.pts.length-1];
+  if(a.pos&&l&&l[2]*1000>a.t&&hav(a.pos,l)>Math.max(150,(a.acc||0)*2))return null;
+  return a;
+}
+/* dónde estoy, lo mejor que se sabe: la lectura de ahora si sirve; si no, la última buena de hace poco (la entrada) */
+function aqPos(){
+  const f=lastFix,now=Date.now(),fr=f&&now-lastFixWall<120000,r=(q,old)=>({pos:[+q.lat.toFixed(6),+q.lon.toFixed(6)],acc:Math.round(q.acc||0),old});
+  if(fr&&(f.acc==null||f.acc<=60))return r(f,0);
+  const g=AQ.good,old=g?now-AQ.goodT:1/0,ap=fr&&f.acc<=AP_MAX;
+  if(old<(ap?3:15)*60000){const q=r(g,old);if(old>60000)q.acc=Math.max(100,q.acc);return q;}   // desde entonces pudiste caminar
+  return ap?r(f,0):null;
+}
+const aqPosTxt=q=>!q?'⚠️ Todavía no hay posición: elegí el piso o escribí dónde estás.':q.old>60000?`📡 El GPS ahora no sirve: va la última posición buena, de hace ${gdAgo(q.old/1000)}.`:`📡 Va con tu posición, ±${q.acc} m.`;
+
+/* --- posición aproximada: solo cuando hace 45 s que no hay una buena --- */
+function apTick(f,force){
+  const now=Date.now();
+  if(f.acc==null||f.acc<=60){AQ.ap=null;return;}
+  if(!SH.on||!SH.group||!GRP.on||AQ.apBusy||f.acc>AP_MAX||now-SH.lastSample<45000)return;
+  const c=AQ.ap,mov=!c||c.acc-f.acc>c.acc*.4||hav([c.lat,c.lon],[f.lat,f.lon])>Math.max(40,Math.min(c.acc,f.acc)*.7);
+  let every=mov?Math.max(30,(SH_MODES[SH.mode]||SH_MODES.meet).send):300;if(SH.bat!=null&&SH.bat<20)every=Math.max(every,120);
+  if(!force&&now-AQ.apT<every*1000-400)return;
+  AQ.apT=now;AQ.apBusy=true;
+  const m={k:'ap',sid:SH.sid,q:[+f.lat.toFixed(5),+f.lon.toFixed(5),Math.round((f.t||now)/1000),Math.round(f.acc)],bat:SH.bat};if(!mov)m.still=1;
+  shSeal(m,SH.key).then(x=>shPost(SH.topic,x)).then(()=>{AQ.ap={lat:f.lat,lon:f.lon,acc:f.acc};SH.lastOk=Date.now();}).catch(()=>{}).then(()=>{AQ.apBusy=false;});   // vieja no sirve: si falla no se guarda, sale la próxima
+}
+function apHandle(o){
+  const q=o.q,c=posOk(q);if(!o.sid||!c||!(q[2]>0)||!(q[3]>0))return;
+  const p=avPerson(o.sid,o.nm);if(p.ap&&p.ap[2]>q[2])return;
+  p.ap=[c[0],c[1],q[2],q[3]];p.still=!!o.still;p.ended=false;p.rx=GD.replay?q[2]*1000:Date.now();if(GD.sil)delete GD.sil[p.sid];
+  if(o.bat!=null){const b0=p.bat;p.bat=o.bat;avBat(p,b0);}
+}
+
+/* --- estoy acá --- */
+function acaHandle(o){
+  if(!o.sid||!(o.t>0))return;
+  const p=avPerson(o.sid,o.nm),c=p.aca;if(c&&(o.t<c.t||o.id===c.id&&o.st===c.st))return;
+  p.aca={id:o.id,st:o.st||'on',piso:pisoOk(o.piso),txt:String(o.txt||'').slice(0,60),pos:posOk(o.pos),acc:+o.acc||0,t:o.t};
+  if(avMine(o.sid)){AQ.ask=null;return;}
+  if(o.st==='off')return;
+  p.dnd=0;
+  if(GD.replay||Date.now()-o.t>DND_MS)return;
+  try{navigator.vibrate&&navigator.vibrate([200,100,200]);}catch(e){errLog(e)}
+  const t=acaTxt(p.aca);
+  avSay('📍',t?`${gdPname(p)} está en ${t}`:`${gdPname(p)} te mandó dónde está`);
+}
+async function acaSend(st){
+  const q=aqPos(),m={k:'aca',sid:gdMyId(),nm:gdName(),id:uid(),st:'on',piso:st.piso,txt:st.txt,t:Date.now()};
+  if(q){m.pos=q.pos;m.acc=q.acc;}
+  if(st.txt){S.acaR=[st.txt].concat((S.acaR||[]).filter(x=>x!==st.txt)).slice(0,5);saveS();}
+  acaHandle(m);grpDraw();toast(`📍 Enviado al grupo${acaTxt(m)?': '+acaTxt(m):''}`,3000);await gdSend(m);
+}
+async function acaOff(){
+  const p=GRP.people.get(gdMyId()),a=p&&p.aca;if(!a)return;
+  const m={k:'aca',sid:gdMyId(),nm:gdName(),id:a.id,st:'off',t:Math.max(Date.now(),a.t+1)};acaHandle(m);grpDraw();await gdSend(m);
+}
+function aqCan(){
+  if(!GRP.on){toast('Primero sumate a un grupo',3000);showGroup();return false;}
+  if(!(SH.on&&SH.group)){toast('Para esto tenés que compartir tu posición en el grupo',4000);showGroup();return false;}
+  return true;
+}
+function showAca(){
+  if(!aqCan())return;
+  const st={piso:null,txt:''},A=aqAsk();$('#toast').classList.remove('on');   // que el aviso no tape el botón
+  const draw=()=>openSheet('📍 Estoy acá',`${A?`<p><b>❓ ${esc(A.nm)} pregunta dónde estás</b></p>`:''}<label>¿En qué piso? (si hay)</label>${pisoChips(st.piso)}
+    <label for="acat">Local o referencia</label><input class="in" id="acat" value="${esc(st.txt)}" placeholder="Ej: frente a la librería" maxlength="60">
+    ${(S.acaR||[]).length?`<div class="chips" style="margin-top:6px">${S.acaR.map((x,i)=>`<button data-act="rec" data-k="${i}">${esc(x)}</button>`).join('')}</div>`:''}
+    <div class="row" style="margin-top:12px"><button class="btn primary" data-act="go" style="flex:1;min-height:52px;font-size:18px">📍 Mandar</button></div>
+    <p class="mut">${aqPosTxt(aqPos())} Lo ve todo el grupo y se borra solo a las 2 horas, o si te vas lejos.</p>`,
+    (a,d)=>{
+      st.txt=$('#acat').value;
+      if(a==='piso'){st.piso=st.piso===+d.k?null:+d.k;draw();}
+      else if(a==='rec'){st.txt=S.acaR[+d.k];draw();}
+      else if(a==='go'){
+        st.txt=st.txt.trim();if(st.piso==null&&!st.txt&&!aqPos()){toast('Elegí el piso o escribí dónde estás',3000);return;}
+        closeSheet();acaSend(st);
+      }
+    });
+  draw();
+}
+
+/* --- ¿dónde estás? --- */
+const aqOthers=()=>[...GRP.people.values()].filter(p=>!avMine(p.sid)&&!p.ended&&(p.meta||grpLast(p)));
+async function dndSend(p){
+  const now=Date.now();if(p.dnd&&now-p.dnd<20000){toast('Recién le preguntaste: dale un momento',2500);return;}
+  p.dnd=now;grpPanel();toast(`❓ Le preguntamos a ${gdPname(p)} dónde está`,3000);
+  await gdSend({k:'dnd',sid:gdMyId(),nm:gdName(),to:p.sid,id:uid(),t:now});
+}
+function dndAsk(){
+  if(!aqCan())return;
+  const L=aqOthers();
+  if(!L.length){toast('No hay nadie más compartiendo en el grupo',3500);return;}
+  if(L.length===1){dndSend(L[0]);return;}
+  openSheet('❓ ¿Dónde estás?',`<p>¿A quién le preguntás?</p>${L.map(p=>`<button class="btn big" data-act="q" data-k="${esc(p.sid)}" style="width:100%;margin-bottom:6px">${esc(gdPname(p))}</button>`).join('')}`,
+    (a,d)=>{const p=GRP.people.get(d.k);closeSheet();if(p)dndSend(p);});
+}
+function dndHandle(o){
+  if(!o.sid||!(o.t>0)||Date.now()-o.t>DND_MS)return;
+  if(avMine(o.sid)){const p=GRP.people.get(o.to);if(p&&GD.replay)p.dnd=o.t;return;}
+  if(!avMine(o.to))return;
+  const p=avPerson(o.sid,o.nm),nm=gdPname(p);AQ.ask={sid:o.sid,nm,id:o.id,t:Date.now()-(GD.replay?Date.now()-o.t:0)};
+  if(GD.replay)return;
+  if(lastFix){shTick(lastFix,true);apTick(lastFix,true);}   // de paso, la posición sale ya
+  try{navigator.vibrate&&navigator.vibrate([400,150,400,150,400]);}catch(e){errLog(e)}
+  toast(`❓ ${nm} pregunta dónde estás`,4000);try{beep(880,.25);setTimeout(()=>beep(1175,.25),320);}catch(e){errLog(e)}gdSay(`${nm} pregunta dónde estás`);
+  avNote(`❓ ${nm} pregunta dónde estás`,'Tocá para abrir Rumbo y contestar con “📍 Estoy acá”.',AQ_NID);
+}
+const aqAsk=()=>AQ.ask&&Date.now()-AQ.ask.t<DND_MS?AQ.ask:null;
+
+/* --- lo que se ve en el panel --- */
+function aqBanner(){const a=aqAsk();return a?`<div class="gal"><b>❓ ${esc(a.nm)} pregunta dónde estás</b><small>hace ${gdAgo((Date.now()-a.t)/1000)}</small><div><button data-g="aca">📍 Contestar</button><button data-g="dndno">Ahora no</button></div></div>`:'';}
+function aqMyRow(){
+  const a=acaOn(GRP.people.get(gdMyId())),t=a&&acaTxt(a);
+  return a?`<div class="gr etamy"><div class="gn"><b>📍 Avisaste: ${esc(t||'tu posición')}</b><small>hace ${gdAgo((Date.now()-a.t)/1000)}${GD.pend.some(m=>m.k==='aca')?' · ⚠️ todavía no salió, reintento':''}</small></div><button data-g="aca" aria-label="Cambiar">✏️</button><button data-g="acaoff">Me moví</button></div>`:'';
+}
+/* quien avisó dónde está pero nunca tuvo GPS no tiene fila: se muestra igual */
+const aqNoPos=()=>aqOthers().filter(p=>!grpLast(p)&&acaOn(p)).map(p=>`<div class="gr"><i style="background:${p.color}"></i><div class="gn"><b>${esc(gdPname(p))}</b><small>sin GPS</small>${aqRow(p).join(' ')}</div></div>`).join('');
+function aqRow(p){
+  const out=[],a=acaOn(p),l=grpLast(p);
+  if(a)out.push(`<span class="gck" style="background:#1565C0">📍 ${esc(cap1(acaTxt(a))||'avisó dónde está')} · hace ${gdAgo((Date.now()-a.t)/1000)}</span>`);
+  if(l&&l===p.ap)out.push(`<span class="gck" style="background:#546E7A">📡 por acá, ±${fmtD(l[3])}</span>`);
+  if(p.dnd&&Date.now()-p.dnd<DND_MS)out.push(`<span class="gck" style="background:#6b6b6b">❓ le preguntaste hace ${gdAgo((Date.now()-p.dnd)/1000)}</span>`);
+  return out;
+}
+
+/* --- 🚗 dejé el auto acá: queda en el teléfono; con el tilde, lo ve también el grupo --- */
+const autoLayer=L.layerGroup().addTo(map);
+const autoTxt=c=>cap1(acaTxt(c));
+const autoOthers=()=>GRP.on?[...GRP.people.values()].filter(p=>!avMine(p.sid)&&p.auto&&p.auto.st!=='off'&&Date.now()-p.auto.t<AUTO_MS):[];
+function autoDraw(){
+  autoLayer.clearLayers();
+  const put=(c,nm)=>{if(c.pos)L.marker(c.pos,{interactive:false,zIndexOffset:850,icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="automk"><span>🚗</span><b>${esc([nm,autoTxt(c)].filter(Boolean).join(': '))||'Mi auto'}</b></div>`})}).addTo(autoLayer);};
+  if(S.auto)put(S.auto,'');
+  for(const p of autoOthers())put(p.auto,gdPname(p));
+}
+function autoHandle(o){
+  if(!o.sid||!(o.t>0)||avMine(o.sid))return;
+  const p=avPerson(o.sid,o.nm);if(p.auto&&(o.t<p.auto.t||o.id===p.auto.id&&o.st===p.auto.st))return;
+  p.auto={id:o.id,st:o.st||'on',piso:pisoOk(o.piso),txt:String(o.txt||'').slice(0,60),pos:posOk(o.pos),acc:+o.acc||0,t:o.t};autoDraw();
+  if(GD.replay||o.st==='off'||Date.now()-o.t>DND_MS)return;
+  toast(`🚗 ${gdPname(p)} dejó el auto${autoTxt(p.auto)?' en: '+autoTxt(p.auto):' y lo marcó en el mapa'}`,6000);
+}
+const autoMsg=(c,st)=>({k:'auto',sid:gdMyId(),nm:gdName(),id:c.id,st,piso:c.piso,txt:c.txt,pos:c.pos,acc:c.acc,t:st==='off'?Date.now():c.t});
+function autoRow(){
+  const L=(S.auto&&Date.now()-S.auto.t<AUTO_MS?[['Mi auto',S.auto]]:[]).concat(autoOthers().map(p=>['Auto de '+gdPname(p),p.auto]));
+  return L.map(([n,c])=>`<div class="gr" data-g="auto"><small>🚗 ${esc(n)}${autoTxt(c)?': '+esc(autoTxt(c)):''} · ver</small></div>`).join('');
+}
+function autoCard(n,c,k){
+  const d=c.pos&&lastFix?hav([lastFix.lat,lastFix.lon],c.pos):null;
+  return `<div class="card on"><b>🚗 ${esc(n)}</b>${autoTxt(c)?`<br><span style="font-size:20px;font-weight:800">${esc(autoTxt(c))}</span>`:''}<br><small class="mut">${gdAgo((Date.now()-c.t)/1000)==='0 s'?'recién':'hace '+gdAgo((Date.now()-c.t)/1000)}${d!=null?` · a ${fmtD(d)}`:''}${c.pos?c.acc>35?` · posición aproximada, ±${c.acc} m`:'':' · sin posición'}</small>
+    <div class="row" style="margin-top:8px">${c.pos?`<button class="btn primary" data-act="ir" data-k="${esc(k)}">🎯 Llevame</button><button class="btn" data-act="ver" data-k="${esc(k)}">⌖ Ver</button>`:''}${k==='yo'?'<button class="btn danger sm" data-act="del">Ya lo busqué</button>':''}</div></div>`;
+}
+function showAuto(){
+  const st={piso:null,txt:'',grp:true,nuevo:!S.auto},can=()=>GRP.on&&SH.on&&SH.group;
+  const draw=()=>openSheet('🚗 Dejé el auto acá',`${S.auto?autoCard('Mi auto',S.auto,'yo'):''}${autoOthers().map(p=>autoCard('Auto de '+gdPname(p),p.auto,p.sid)).join('')}
+    ${st.nuevo?`<label>Piso del estacionamiento (si hay)</label>${pisoChips(st.piso)}
+    <label for="autot">Sector o referencia</label><input class="in" id="autot" value="${esc(st.txt)}" placeholder="Ej: B14, columna verde" maxlength="60">
+    ${can()?`<label class="chk"><input type="checkbox" id="autog" ${st.grp?'checked':''}> Que lo vea también el grupo</label>`:''}
+    <div class="row" style="margin-top:12px"><button class="btn primary" data-act="go" style="flex:1;min-height:52px;font-size:18px">🚗 Guardar</button></div>
+    <p class="mut">${aqPosTxt(aqPos())}</p>`:'<div class="row"><button class="btn" data-act="nuevo">🚗 Lo dejé en otro lado</button></div>'}`,
+    async(a,d,el)=>{
+      const q=$('#autot'),g=$('#autog');if(q)st.txt=q.value;if(g)st.grp=g.checked;
+      const c=d.k==='yo'?S.auto:d.k&&GRP.people.get(d.k)?GRP.people.get(d.k).auto:null;
+      if(a==='piso'){st.piso=st.piso===+d.k?null:+d.k;draw();}
+      else if(a==='nuevo'){st.nuevo=true;draw();}
+      else if(a==='ir'&&c){closeSheet();if(!watch)startWatch(false);if(GRP.tgt)GRP.tgt=null;setTarget(c.pos[0],c.pos[1],'Auto'+(autoTxt(c)?' · '+autoTxt(c):''));}
+      else if(a==='ver'&&c){closeSheet();setFollow(false);map.setView(c.pos,Math.max(map.getZoom(),17));}
+      else if(a==='del'){if(!armed(el))return;const x=S.auto;S.auto=null;saveS();autoDraw();if(GRP.on)grpPanel();closeSheet();toast('🚗 Listo, borrado',2500);if(x&&x.topic&&GRP.on&&x.topic===GRP.topic)await gdSend(autoMsg(x,'off'));}
+      else if(a==='go'){
+        const p=aqPos(),txt=st.txt.trim();if(!p&&st.piso==null&&!txt){toast('Todavía no hay posición: elegí el piso o escribí una referencia',3500);return;}
+        const pub=can()&&st.grp,old=S.auto;
+        S.auto={id:uid(),pos:p?p.pos:null,acc:p?p.acc:0,piso:st.piso,txt,t:Date.now(),topic:pub?GRP.topic:null};saveS();autoDraw();if(GRP.on)grpPanel();closeSheet();
+        toast(`🚗 Guardado${autoTxt(S.auto)?': '+autoTxt(S.auto):''}`,3500);
+        if(pub)await gdSend(autoMsg(S.auto,'on'));else if(old&&old.topic&&GRP.on&&old.topic===GRP.topic)await gdSend(autoMsg(old,'off'));
+      }
+    });
+  draw();
+}
+autoDraw();
 /* cartel arriba del panel con las alarmas abiertas */
 function gdBanner(){
   const now=Date.now(),me=lastFix?[lastFix.lat,lastFix.lon]:null;
@@ -15335,6 +15547,7 @@ function showMoreMenu(){
     <button class="btn big" data-act="maps">🗂️<br>Mis mapas</button>
     <button class="btn big" data-act="meas">📏<br>Medir</button>
     <button class="btn big" data-act="back">🆘<br>Retorno seguro</button>
+    <button class="btn big" data-act="auto">🚗<br>Dejé el auto${S.auto?' ✓':''}</button>
     <button class="btn big" data-act="wx">☁️<br>Clima</button>
     <button class="btn big" data-act="globe">🌍<br>Globo</button>
     <button class="btn big" data-act="fog">🌫️<br>Explorar</button>
@@ -15344,7 +15557,7 @@ function showMoreMenu(){
     <button class="btn big" data-act="group">👥<br>Grupo en vivo${GRP.on?' ✓':''}</button>
     <button class="btn big" data-act="watch">⌚<br>Avisos al reloj${waCfg().on?' ✓':''}</button>
     <button class="btn big" data-act="set">⚙️<br>Ajustes</button></div>`,
-    a=>{if(a==='v3d'){closeSheet();open3D();}else if(a==='group')showGroup();else if(a==='watch')showWatch();else if(a==='share')showShare();else if(a==='follow')showFollowAsk();else if(a==='globe'){closeSheet();openGlobe();}else if(a==='fog')showFog();else if(a==='meas')openMeasure();else if(a==='back')showSafeReturn();else if(a==='wx')showWeather(null);else if(a==='tracks')showTracks();else if(a==='prs')showRecords();else if(a==='fly')flStart();else if(a==='gnss')showGnss();else if(a==='fix')showFix();else if(a==='ovl')showOvl();else if(a==='maps')showMapMgr();else if(a==='set')showMore();});
+    a=>{if(a==='v3d'){closeSheet();open3D();}else if(a==='group')showGroup();else if(a==='watch')showWatch();else if(a==='share')showShare();else if(a==='follow')showFollowAsk();else if(a==='globe'){closeSheet();openGlobe();}else if(a==='fog')showFog();else if(a==='meas')openMeasure();else if(a==='back')showSafeReturn();else if(a==='auto')showAuto();else if(a==='wx')showWeather(null);else if(a==='tracks')showTracks();else if(a==='prs')showRecords();else if(a==='fly')flStart();else if(a==='gnss')showGnss();else if(a==='fix')showFix();else if(a==='ovl')showOvl();else if(a==='maps')showMapMgr();else if(a==='set')showMore();});
 }
 function showMore(){
   const chips=(id,cur,opts)=>`<div class="chips">${opts.map(([k,n])=>`<button data-act="${id}" data-k="${k}" class="${k===cur?'on':''}">${n}</button>`).join('')}</div>`;
