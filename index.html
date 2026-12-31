@@ -392,6 +392,7 @@ body.flOn #hud,body.flOn #pill{display:none}
 #grp .ga{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}#grp .ga button{font-size:13px}
 #grp .gck{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:9px;font:700 11.5px system-ui;color:#fff;text-shadow:none}
 #grp .gck.sil{background:#6b6b6b}
+.lugmk{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;background:#00897B;color:#fff;font:700 11.5px system-ui;padding:2px 7px;border-radius:9px;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 #grp .gal{margin:4px 0 6px;padding:7px 9px;border-radius:12px;background:#F9A825;color:#111;text-shadow:none}
 #grp .gal.lv2{background:#E53935;color:#fff}#grp .gal.lv3{background:#B71C1C;color:#fff;animation:gdp 1s infinite}
 #grp .gal b{display:block;font:800 14px system-ui}#grp .gal small{font:600 12px system-ui}
@@ -11119,7 +11120,7 @@ const shLink=()=>shBase()+(SH.group?'#grupo=':'#seguir=')+SH.topic+'.'+SH.keyB;
 
 /* --- quien comparte --- */
 const SH={tmDirty:false,circ:null,metaOk:false,on:false,topic:'',key:null,keyB:'',mode:'race',name:'',sid:'',seq:0,queue:[],lastSample:0,lastSend:0,sending:false,start:0,fails:0,lastOk:0,bat:null,course:null};
-try{if(navigator.getBattery)navigator.getBattery().then(b=>{const u=()=>{SH.bat=Math.round(b.level*100);};u();b.addEventListener('levelchange',u);});}catch(e){errLog(e)}
+try{if(navigator.getBattery)navigator.getBattery().then(b=>{const u=()=>{const o=SH.bat;SH.bat=Math.round(b.level*100);if(SH.on&&!b.charging&&[15,5].some(x=>SH.bat<=x&&(o==null||o>x))&&lastFix)shTick(lastFix,true);};u();b.addEventListener('levelchange',u);});}catch(e){errLog(e)}
 function shCourse(){
   const r=RT.res&&RT.res[RT.sel];
   if(!r||r.err||!r.coords||r.coords.length<2)return null;
@@ -11449,6 +11450,7 @@ function showGroup(join){
     const ppl=[...GRP.people.values()].filter(p=>p.sid!==SH.sid);
     openSheet('👥 Grupo en vivo',`${SH.on&&SH.group?`<label for="gnm">Tu nombre (así te ven los demás)</label><div class="row"><input class="in" id="gnm" value="${esc(SH.name||'')}" placeholder="Ej: Ana" style="flex:1"><button class="btn primary" data-act="nm">Guardar</button></div>`:''}<p>${ppl.length?`${ppl.length} persona${ppl.length>1?'s':''} más en el grupo.`:'Todavía no se sumó nadie más: mandales el link.'}${SH.on&&SH.group?' Vos estás compartiendo tu posición.':' <b>Vos solo estás mirando</b> (no compartís tu posición).'}</p>
       <div class="row"><button class="btn primary" data-act="lk">📤 Invitar (mandar el link)</button><button class="btn" data-act="sr">🔎 Modo búsqueda</button><button class="btn" data-act="gd">🛟 Guardián</button><button class="btn primary" data-act="msg">💬 Avisar</button></div>
+      <div class="row"><button class="btn" data-act="eta">🕐 Llego a tal hora</button><button class="btn" data-act="lug">📍 Lugares</button></div>
       ${SH.on&&SH.group?'':'<div class="row"><button class="btn" data-act="sh">📡 Compartir también mi posición</button></div>'}
       <label>Modo</label><div class="chips">${Object.entries(SH_MODES).map(([k,m])=>`<button data-act="md" data-k="${k}" class="${SH.on&&SH.group&&k===SH.mode?'on':''}">${m.n}</button>`).join('')}</div>
       <div class="row" style="margin-top:12px"><button class="btn danger" data-act="out">🚪 Salir del grupo</button></div>
@@ -11460,6 +11462,8 @@ function showGroup(join){
         else if(a==='sr')showSearch();
         else if(a==='gd')showGuard();
         else if(a==='msg')showGroupMsg();
+        else if(a==='eta')showEta();
+        else if(a==='lug')showLugares();
         else if(a==='sh'){closeSheet();await grpShareMe(S.shareName||'',d.k||'meet');}
         else if(a==='md'){if(SH.on&&SH.group){SH.mode=d.k;shSave();showGroup();}else{closeSheet();await grpShareMe(S.shareName||'',d.k);}}
         else if(a==='out'){if(armed(el)){closeSheet();grpLeave();}}
@@ -11513,14 +11517,14 @@ async function grpJoin(topic,keyB){
   let key;try{key=await shKeyFrom(b64u.dec(keyB));}catch(e){toast('El link del grupo no es válido',4000);return;}
   if(FOL.on)folStop(true);
   Object.assign(GRP,{on:true,topic,keyB,key,people:new Map(),seen:new Set(),lastId:'',fit:false,tgt:null});
-  SR.op=S.search&&S.search[topic]||null;SR.raster=null;SR.img=null;SR.seenOp=null;
+  avReset(topic);SR.op=S.search&&S.search[topic]||null;SR.raster=null;SR.img=null;SR.seenOp=null;
   S.group={topic,keyB};saveS();
   if(!watch)try{startWatch(false);}catch(e){errLog(e)}
   $('#grp').hidden=false;grpPanel();
   await grpPoll(true);grpLive();
 }
 function grpLeave(quiet){
-  clearInterval(GRP.poll);GRP.poll=0;
+  clearInterval(GRP.poll);GRP.poll=0;etaLeave();
   if(SH.on&&SH.group)shStop();
   if(GRP.tgt)clearTarget();
   GRP.on=false;GRP.tgt=null;grpLayer.clearLayers();srLayer.clearLayers();SR.op=null;$('#grp').hidden=true;
@@ -11534,11 +11538,14 @@ async function grpHandle(id,msg){
   let o;try{o=await shOpen(msg,GRP.key);}catch(e){return;}
   if(o.k==='op'||o.k==='ss'){srHandle(o);return;}
   if(o.k==='ck'){gdHandle(o);return;}
+  if(o.k==='lg'){lugHandle(o);return;}
+  if(o.k==='av'){avHandle(o);return;}
+  if(o.k==='eta'){etaHandle(o);return;}
   if(!o.sid)return;
   let p=GRP.people.get(o.sid);
   if(!p){p={sid:o.sid,pts:[],meta:null,bat:null,ended:false,color:grpColor(o.sid)};GRP.people.set(o.sid,p);}
   if(o.k==='m')p.meta=Object.assign({},p.meta||{},o);
-  else if(o.k==='p'){for(const q of o.pts||[])p.pts.push(q);if(p.pts.length>1500)p.pts.splice(0,p.pts.length-1500);if(o.bat!=null)p.bat=o.bat;p.ended=false;
+  else if(o.k==='p'){for(const q of o.pts||[])p.pts.push(q);if(p.pts.length>1500)p.pts.splice(0,p.pts.length-1500);if(o.bat!=null){const b0=p.bat;p.bat=o.bat;avBat(p,b0);}p.ended=false;
     p.still=!!o.still;const lq=(o.pts||[])[o.pts.length-1];p.rx=GD.replay&&lq?lq[2]*1000:Date.now();if(GD.sil)delete GD.sil[p.sid];}
   else if(o.k==='e')p.ended=true;
 }
@@ -11550,7 +11557,7 @@ async function grpPoll(all){
     try{for(const line of (await r.text()).split('\n')){if(!line.trim())continue;let j;try{j=JSON.parse(line);}catch(e){continue;}if(j.event==='message')await grpHandle(j.id,j.message);}}
     finally{if(all)gdAfterReplay();}
     GRP.netOk=true;
-    srFlushPend();gdFlushPend();
+    srFlushPend();gdFlushPend();avFlush();
     /* los mensajes quedan unas horas en el servidor: la búsqueda se vuelve a mandar para que la vea quien se sume después */
     if(SR.op&&(!SR.seenOp||Date.now()-SR.seenOp>6*3600e3)){SR.seenOp=Date.now();srPost({k:'op',sid:SH.sid||'',op:SR.op});}
   }catch(e){GRP.netOk=false;}
@@ -11565,12 +11572,12 @@ setInterval(()=>{if(GRP.on)grpPanel();},5000);
 const grpLast=p=>{for(let i=p.pts.length-1;i>=0;i--)if(p.pts[i])return p.pts[i];return null;};
 function grpDraw(){
   if(!GRP.on)return;
-  grpLayer.clearLayers();
+  grpLayer.clearLayers();lugDraw();
   const now=Date.now()/1000,all=[];
   for(const p of GRP.people.values()){
     if(p.sid===SH.sid||p.sid===S.devSid)continue;
     const last=grpLast(p);if(!last)continue;
-    if(!GRP.showIdle&&!(p.ck&&(GD_ST[p.ck.st]||[])[3]>=2)&&(p.ended&&now-last[2]>1800||now-last[2]>2*3600))continue;
+    if(!GRP.showIdle&&!(p.ck&&(GD_ST[p.ck.st]||[])[3]>=2)&&!etaLate(p)&&(p.ended&&now-last[2]>1800||now-last[2]>2*3600))continue;
     const stale=p.ended||now-last[2]>600,col=stale?'#888':p.color,nm=(p.meta&&p.meta.name)||'Sin nombre';
     const tail=p.pts.filter(q=>last[2]-q[2]<=1800).map(q=>[q[0],q[1]]);
     if(tail.length>1){L.polyline(tail,{color:'#fff',weight:6,opacity:.8,interactive:false}).addTo(grpLayer);L.polyline(tail,{color:col,weight:3.5,interactive:false}).addTo(grpLayer);}
@@ -11592,7 +11599,7 @@ function grpPanel(){
   const now=Date.now()/1000,me=lastFix?[lastFix.lat,lastFix.lon]:null;
   /* los que dejaron de compartir hace rato (o sesiones viejas de alguien) se ocultan; se pueden ver con "mostrar" */
   const all=[...GRP.people.values()].filter(p=>p.sid!==SH.sid&&p.sid!==S.devSid&&grpLast(p));
-  const idle=p=>{const l=grpLast(p),ago=now-l[2],al=p.ck&&(GD_ST[p.ck.st]||[])[3]>=2;return !al&&(p.ended&&ago>1800||ago>2*3600);};
+  const idle=p=>{const l=grpLast(p),ago=now-l[2],al=p.ck&&(GD_ST[p.ck.st]||[])[3]>=2||etaLate(p);return !al&&(p.ended&&ago>1800||ago>2*3600);};
   const hid=all.filter(idle);
   const ppl=all.filter(p=>GRP.showIdle||!idle(p)).sort((a,b)=>((a.meta&&a.meta.name)||'').localeCompare((b.meta&&b.meta.name)||''));
   const rows=ppl.map(p=>{
@@ -11602,7 +11609,7 @@ function grpPanel(){
   }).join('');
   el.classList.toggle('min',GRP.min);
   el.innerHTML=`<div class="gh" data-g="m"><b>👥 Grupo · ${all.length-hid.length+1}</b><small>${GRP.netOk===false?'⚠️ sin conexión':SH.on&&SH.group?`vos: ${SH.name?esc(SH.name):'<u>Sin nombre ✏️</u>'}`:'solo mirando'}</small><span>${GRP.min?'▲':'▼'}</span></div>
-    ${gdBanner()}${GRP.min?'':`${rows||'<div class="gr"><small>Esperando a los demás… mandales el link.</small></div>'}${hid.length?`<div class="gr" data-g="idle"><small>${GRP.showIdle?'▲ Ocultar':'▼ Mostrar'} ${hid.length} inactivo${hid.length>1?'s':''} (dejaron de compartir o sin datos hace más de 2 h)</small></div>`:''}${SR.op?(()=>{const m=srSummary();return `<div class="gr" data-g="s"><small>🔎 Búsqueda: ✅ ${m.c.ok} · 🟡 ${m.c.curso} · 🔴 ${m.c.pend}${m.c.redo?` · 🔁 ${m.c.redo}`:''} de ${m.n} sectores</small></div>`;})():''}<div class="ga"><button data-g="msg" class="gmsg">💬 Avisar</button><button data-g="gd">🛟${gdOn()?'':' (apagado)'}</button><button data-g="l">📤 Invitar</button><button data-g="s">🔎 Búsqueda</button><button data-g="o">⚙️ Grupo</button><button data-g="x">✕ Salir</button></div>`}`;
+    ${etaBanner()}${gdBanner()}${etaMyRow()}${GRP.min?'':`${rows||'<div class="gr"><small>Esperando a los demás… mandales el link.</small></div>'}${hid.length?`<div class="gr" data-g="idle"><small>${GRP.showIdle?'▲ Ocultar':'▼ Mostrar'} ${hid.length} inactivo${hid.length>1?'s':''} (dejaron de compartir o sin datos hace más de 2 h)</small></div>`:''}${SR.op?(()=>{const m=srSummary();return `<div class="gr" data-g="s"><small>🔎 Búsqueda: ✅ ${m.c.ok} · 🟡 ${m.c.curso} · 🔴 ${m.c.pend}${m.c.redo?` · 🔁 ${m.c.redo}`:''} de ${m.n} sectores</small></div>`;})():''}<div class="ga"><button data-g="msg" class="gmsg">💬 Avisar</button><button data-g="gd">🛟${gdOn()?'':' (apagado)'}</button><button data-g="l">📤 Invitar</button><button data-g="s">🔎 Búsqueda</button><button data-g="o">⚙️ Grupo</button><button data-g="x">✕ Salir</button></div>`}`;
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('#grp [data-g]');if(!b)return;
@@ -11615,6 +11622,8 @@ document.addEventListener('click',e=>{
   else if(g==='s')showSearch();
   else if(g==='x'){if(armed(b))grpLeave();}
   else if(g==='gd')showGuard();
+  else if(g==='etaok')etaEnd('ok');
+  else if(g==='etao')showEta();
   else if(g==='msg')showGroupMsg();
   else if(g==='ack'&&p&&p.ck){gdPostAbout(p.sid,'ack',{id:p.ck.id});toast(`👍 Le avisaste a ${gdPname(p)} que lo viste`,2500);}
   else if(g==='e'&&p)gdProtocol(p.sid);
@@ -14320,7 +14329,7 @@ const gdAgo=s=>s<60?`${Math.max(0,Math.round(s))} s`:s<3600?`${Math.round(s/60)}
 function gdOnFix(f){
   /* con la pantalla apagada los temporizadores se frenan: cada lectura del GPS también revisa el grupo y la cuenta regresiva */
   if(GRP.on&&Date.now()-(GD.lastPoll||0)>30000&&document.visibilityState==='hidden'){GD.lastPoll=Date.now();grpPoll(false).catch(errLog);}
-  try{gdTick();}catch(e){errLog(e)}
+  try{gdTick();avMove(f);}catch(e){errLog(e)}
   if(!gdOn()){GD.hist.length=0;GD.moving=false;GD.movSince=0;GD.stopSince=0;return;}
   if(f.acc!=null&&f.acc>50)return;
   const t=f.t||Date.now(),H=GD.hist,prev=H[H.length-1];
@@ -14534,6 +14543,7 @@ function gdTick(){
     else{const c=GD.ov&&GD.ov.querySelector('.gdcnt');if(c)c.textContent=`Si no respondés, en ${left} s se avisa a todo el grupo`;const b=GD.ov&&GD.ov.querySelector('.gdbar i');if(b)b.style.width=Math.max(0,100*(A.dl-now)/(A.dl-A.t0))+'%';}
   }
   if(GD.alarm)gdAlarmTick(false);
+  if(GRP.on)avTick();
 }
 setInterval(gdTick,1000);
 
@@ -14584,14 +14594,14 @@ function gdSmsOut(k){
 function gdMsg(p){
   const c=p.ck||{},l=grpLast(p),pos=l?[l[0],l[1]]:c.pos,act=GD_ACT[c.act]||null,ice=p.meta&&p.meta.ice;
   const ago=l?Math.round(Date.now()/1000-l[2]):null;
-  return `🆘 ${gdPname(p)}${act?' ('+act.n+')':''}: ${(GD_ST[c.st]||GD_ST.help)[1].toLowerCase()} desde las ${hhmm(c.t0||c.t||Date.now())}.`+
+  return `🆘 ${gdPname(p)}${act?' ('+act.n+')':''}: ${gdStOf(p)[1].toLowerCase()}${gdStOf(p)===ETA_ST?` (llegaba a las ${hhmm(p.eta.at)}${p.eta.to?' a '+p.eta.to:''})`:` desde las ${hhmm(c.t0||c.t||Date.now())}`}.`+
     (pos?` Última posición: ${pos[0].toFixed(5)}, ${pos[1].toFixed(5)}${l&&l[3]?` (±${l[3]} m)`:''}${ago!=null?`, hace ${gdAgo(ago)}`:''}. https://maps.google.com/?q=${pos[0].toFixed(6)},${pos[1].toFixed(6)}`:'')+
     (ice&&ice.n?` · Contacto de emergencia: ${ice.n}${ice.tel?' '+ice.tel:''}`:'');
 }
 function gdProtocol(sid){
   const p=GRP.people.get(sid);if(!p)return;
   const c=p.ck||{},l=grpLast(p),pos=l?[l[0],l[1]]:c.pos,nm=gdPname(p),me=lastFix?[lastFix.lat,lastFix.lon]:null;
-  const water=c.act==='kayak'||c.act==='swim',st=GD_ST[c.st]||GD_ST.help,ice=p.meta&&p.meta.ice;
+  const water=c.act==='kayak'||c.act==='swim',st=gdStOf(p),ice=p.meta&&p.meta.ice;
   const d=me&&pos?hav(me,pos):null;
   const steps=['Tu seguridad primero: no te conviertas en otra víctima (tránsito, pendiente, agua, frío).',
     `Avisá en el grupo que vas (🙋) y usá 🎯 para llegar al último punto de ${esc(nm)}.`,
@@ -14717,6 +14727,7 @@ function gdRowNote(p,ago){
   const M=SH_MODES[p.meta&&p.meta.mode]||SH_MODES.meet,sl=gdSilence(p);
   if(sl!=null&&sl>Math.max(180,(p.still?600:M.send)*1.5+60))out.push(`<span class="gck sil">📵 sin señal de vida hace ${gdAgo(sl)}</span>`);
   else if(p.still&&!p.ended)out.push(`<span class="gck" style="background:#546E7A">⏸ quieto</span>`);
+  out.push(...avRow(p));
   return out.join(' ');
 }
 /* segundos sin recibir nada de esa persona (por la hora de llegada, no por el reloj de su teléfono) */
@@ -14729,12 +14740,254 @@ function gdSilCheck(){
     if(p.sid===SH.sid||p.sid===S.devSid||p.ended)continue;
     const sl=gdSilence(p);if(sl==null||sl<GD_SIL||sl>6*3600||GD.sil[p.sid])continue;
     GD.sil[p.sid]=Date.now();const nm=gdPname(p);
-    toast(`📵 ${nm}: sin señal de vida hace ${gdAgo(sl)}. Su última posición está en el mapa`,8000);
-    try{beep(520,.3);}catch(e){errLog(e)}try{waPost(`📵 ${nm} sin señal`,`Hace ${gdAgo(sl)} que no llega nada. Última posición en Rumbo`);}catch(e){errLog(e)}
+    toast(`📵 ${nm}: sin señal de vida hace ${gdAgo(sl)}. Su última posición está en el mapa${gdBatWhy(p)}`,8000);
+    try{beep(520,.3);}catch(e){errLog(e)}try{waPost(`📵 ${nm} sin señal`,`Hace ${gdAgo(sl)} que no llega nada. Última posición en Rumbo${gdBatWhy(p)}`);}catch(e){errLog(e)}
     try{gdSay(`${nm} sin señal hace ${Math.round(sl/60)} minutos`);}catch(e){errLog(e)}
   }
 }
 setInterval(gdSilCheck,30000);
+
+/* ---------- 📍 Lugares del grupo, 🪫 batería baja y 🕐 "llego a tal hora" (Hugo, 31-dic: qué aprender de Life360) ----------
+   Son mensajes aparte (k:'lg', 'av', 'eta') para no pisar nunca un pedido de ayuda (k:'ck').
+   - Lugares: los comparte todo el grupo (S.lug[tema], gana el cambio más nuevo). La entrada o salida la detecta el teléfono de quien se mueve.
+   - Batería: la avisa el que recibe, cuando la de otro baja de 15 % y de 5 %.
+   - Llegada: el atraso lo calcula cada teléfono que recibe, así salta aunque el que viaja se haya quedado sin señal o sin batería. */
+const AV={st:{},pd:{},late:{},rem:{},busy:false,tk:0};
+const LUG_R=[50,100,200,500],LUG_IN=30000,LUG_OUT=20000,ETA_ST=['⏰','No avisó que llegó','#E53935',2];
+const avMine=sid=>sid===SH.sid||sid===S.devSid||!!(S.etaMine&&sid===S.etaMine.sid);
+function avPerson(sid,nm){let p=GRP.people.get(sid);if(!p){p={sid,pts:[],meta:null,bat:null,ended:false,color:grpColor(sid)};GRP.people.set(sid,p);}if(!p.meta&&nm)p.meta={name:nm};return p;}
+const gdStOf=p=>{const c=p&&p.ck;if(c&&(GD_ST[c.st]||[])[3]>=1)return GD_ST[c.st];if(etaLate(p))return ETA_ST;return c&&GD_ST[c.st]||GD_ST.help;};
+const gdBatWhy=p=>p.bat!=null&&p.bat<=10?`. Tenía ${p.bat} % de batería: puede haberse quedado sin carga`:'';
+/* aviso en la barra del teléfono (APK): queda hasta que se toca, a diferencia de los del reloj. at = programado, suena aunque Rumbo esté cerrado */
+async function avNote(title,body,id,at){
+  const LN=isNative()?plugin('LocalNotifications'):null;if(!LN)return;
+  try{
+    if(!AV.chan){try{await LN.createChannel({id:'grupo',name:'Avisos del grupo',description:'Llegadas, batería baja y atrasos',importance:5,visibility:1,vibration:true});}catch(e){errLog(e)}AV.chan=true;}
+    const n={id:id||++WA.id,title,body:body||'',channelId:'grupo',autoCancel:true};
+    if(at)n.schedule={at:new Date(at),allowWhileIdle:true};
+    await LN.schedule({notifications:[n]});
+  }catch(e){errLog(e)}
+}
+function avNoteOff(id){const LN=isNative()?plugin('LocalNotifications'):null;if(LN)LN.cancel({notifications:[{id}]}).catch(errLog);}
+function avSay(ic,t,extra){
+  toast(`${ic} ${t}`,7000);try{beep(880,.2);}catch(e){errLog(e)}try{say(t);}catch(e){errLog(e)}
+  avNote(`${ic} ${t}`,extra||'');
+}
+function avReset(topic){
+  Object.assign(AV,{st:{},pd:{},late:{},rem:{}});GRP.lgT=0;
+  try{const o=JSON.parse(localStorage.getItem('rumbo.lugst')||'null');if(o&&o.topic===topic&&Date.now()-o.t<12*3600e3)AV.st=o.st||{};}catch(e){errLog(e)}
+}
+const avSaveSt=()=>{try{localStorage.setItem('rumbo.lugst',JSON.stringify({topic:GRP.topic,t:Date.now(),st:AV.st}));}catch(e){errLog(e)}};
+
+/* --- lugares --- */
+const lugAll=()=>Object.values(S.lug&&S.lug[GRP.topic]||{}).filter(l=>!l.del).sort((a,b)=>a.n.localeCompare(b.n));
+function lugPut(l){
+  if(!l||!l.id||!(Math.abs(l.lat)<=90&&Math.abs(l.lon)<=180&&l.r>0))return false;
+  S.lug=S.lug||{};const m=S.lug[GRP.topic]||(S.lug[GRP.topic]={}),c=m[l.id];if(c&&c.t>=l.t)return false;
+  m[l.id]={id:l.id,n:String(l.n||'Lugar').slice(0,30),lat:l.lat,lon:l.lon,r:l.r,t:l.t,by:l.by||'',del:!!l.del};
+  /* solo se guardan los lugares de los últimos grupos */
+  const ks=Object.keys(S.lug).filter(k=>k!==GRP.topic).sort((a,b)=>Math.max(0,...Object.values(S.lug[b]).map(x=>x.t))-Math.max(0,...Object.values(S.lug[a]).map(x=>x.t)));
+  for(const k of ks.slice(5))delete S.lug[k];
+  delete AV.st[l.id];delete AV.pd[l.id];saveS();return true;
+}
+function lugHandle(o){let n=0;for(const l of o.ls||[])if(lugPut(l))n++;GRP.lgT=Date.now();if(n&&!GD.replay)grpDraw();}
+async function lugSend(ls){GRP.lgT=Date.now();await gdSend({k:'lg',ls});}
+function lugDraw(){
+  for(const l of lugAll()){
+    L.circle([l.lat,l.lon],{radius:l.r,color:'#00897B',weight:2,dashArray:'5 5',fillColor:'#00897B',fillOpacity:.08,interactive:false}).addTo(grpLayer);
+    L.marker([l.lat,l.lon],{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:`<div class="lugmk">📍 ${esc(l.n)}</div>`})}).addTo(grpLayer);
+  }
+}
+/* cada lectura del GPS: ¿entré o salí de un lugar? Hay que quedarse un rato (LUG_IN), para que pasar por al lado no cuente */
+function avMove(f){
+  if(!GRP.on||!(SH.on&&SH.group)||f.acc!=null&&f.acc>60)return;
+  const now=Date.now();let ch=false;
+  for(const l of lugAll()){
+    const d=hav([l.lat,l.lon],[f.lat,f.lon]),st=AV.st[l.id];
+    if(st===undefined){AV.st[l.id]=d<=l.r;ch=true;continue;}
+    const v=d<=l.r?true:d>l.r+Math.max(30,f.acc||0)?false:st;
+    if(v===st)delete AV.pd[l.id];
+    else if(!AV.pd[l.id]||AV.pd[l.id].v!==v)AV.pd[l.id]={v,t:now};
+  }
+  if(ch)avSaveSt();
+  lugTick();
+}
+/* la espera se revisa también por reloj: quieto, el GPS puede no mandar lecturas nuevas */
+function lugTick(){
+  const now=Date.now();
+  for(const id in AV.pd){
+    const q=AV.pd[id],l=(S.lug&&S.lug[GRP.topic]||{})[id];
+    if(!l||l.del){delete AV.pd[id];continue;}
+    if(now-q.t<(q.v?LUG_IN:LUG_OUT))continue;
+    delete AV.pd[id];AV.st[id]=q.v;avSaveSt();
+    if(q.v&&S.etaMine&&S.etaMine.st==='on'&&S.etaMine.lug===id)etaEnd('ok');
+    if(S.avYo!==false)gdSend({k:'av',sid:gdMyId(),nm:gdName(),w:q.v?'in':'out',n:l.n,t:q.t});
+  }
+}
+function avHandle(o){
+  if(!o.sid)return;
+  const p=avPerson(o.sid,o.nm);if(p.atT&&o.t<p.atT)return;
+  p.atT=o.t;p.at=o.w==='in'?o.n:null;
+  const age=Date.now()-o.t;
+  if(avMine(o.sid)||GD.replay||age>6*3600e3||S.avLug===false)return;
+  avSay(o.w==='in'?'📍':'🚪',`${gdPname(p)} ${o.w==='in'?'llegó a':'salió de'} ${o.n}${age>180000?` a las ${hhmm(o.t)}`:''}`);
+  grpPanel();
+}
+function avBat(p,b0){
+  if(p.bat>25)p.bw=null;
+  if(avMine(p.sid))return;
+  const x=[5,15].find(x=>p.bat<=x);if(!x||p.bw&&p.bw<=x)return;
+  p.bw=x;if(GD.replay)return;
+  const l=grpLast(p),d=l&&lastFix?hav([lastFix.lat,lastFix.lon],l):null;
+  avSay('🪫',`${gdPname(p)} tiene ${p.bat} % de batería`,`Puede dejar de verse en el mapa.${d!=null?` Está a ${fmtD(d)} tuyo.`:''}`);
+}
+/* lo que se ve en la fila de cada uno */
+function avRow(p){
+  const out=[],e=p.eta;
+  if(p.at)out.push(`<span class="gck" style="background:#00897B">📍 en ${esc(p.at)}</span>`);
+  if(p.bat!=null&&p.bat<=15)out.push(`<span class="gck" style="background:#D84315">🪫 batería baja</span>`);
+  if(e&&e.st==='on'&&!etaLate(p)&&Date.now()<e.at+e.gr*60000)out.push(`<span class="gck" style="background:#5E35B1">🕐 llega ${hhmm(e.at)}${e.to?' a '+esc(e.to):''}</span>`);
+  return out;
+}
+
+/* --- llego a tal hora --- */
+const etaNid=sid=>{let h=7;for(const c of String(sid))h=(h*31+c.charCodeAt(0))>>>0;return 700000+h%90000;};
+/* pasó la hora más la tolerancia y no avisó (hasta 12 h después) */
+function etaLate(p){const e=p&&p.eta;if(!e||e.st!=='on')return false;const x=Date.now()-(e.at+e.gr*60000);return x>=0&&x<12*3600e3;}
+const etaMy=()=>S.etaMine&&S.etaMine.topic===GRP.topic?S.etaMine:null;
+function etaSet(o){
+  const c=etaMy();
+  S.etaMine={topic:GRP.topic,sid:gdMyId(),id:c&&c.st==='on'?c.id:uid(),to:String(o.to||'').slice(0,30),lug:o.lug||null,at:o.at,gr:o.gr,t:Date.now(),st:'on',pub:false};
+  saveS();delete AV.rem[S.etaMine.id];
+  avNote('🕐 ¿Ya llegaste?',`Avisale al grupo en Rumbo. Si no, a las ${hhmm(o.at+o.gr*60000)} les salta el atraso.`,etaNid('yo'),o.at);
+  etaPub();grpPanel();
+}
+function etaEnd(st){
+  const m=etaMy();if(!m||m.st!=='on')return;
+  Object.assign(m,{st,t:Math.max(Date.now(),m.t+1),pub:false});saveS();avNoteOff(etaNid('yo'));
+  toast(st==='ok'?'✅ Le avisamos al grupo que llegaste':'Aviso de llegada cancelado',4000);etaPub();grpPanel();
+}
+const etaMsg=(m,x)=>Object.assign({k:'eta',sid:m.sid,nm:gdName(),id:m.id,to:m.to,at:m.at,gr:m.gr,t:m.t,st:m.st},x||{});
+/* se guarda y se reintenta hasta que sale, aunque se cierre Rumbo en el medio */
+async function etaPub(){
+  const m=etaMy();if(!m||m.pub||AV.busy)return;
+  AV.busy=true;const t=m.t;
+  try{await shPost(GRP.topic,await shSeal(etaMsg(m),GRP.key));if(S.etaMine===m&&m.t===t){m.pub=true;if(m.st!=='on')S.etaMine=null;saveS();}}catch(e){}
+  AV.busy=false;if(GRP.on)grpPanel();
+}
+function etaLeave(){
+  const m=etaMy();if(!m)return;
+  const tp=GRP.topic,k=GRP.key;if(m.st==='on'){Object.assign(m,{st:'off',t:Date.now()});avNoteOff(etaNid('yo'));}
+  shSeal(etaMsg(m,{why:'salió del grupo'}),k).then(x=>shPost(tp,x)).catch(errLog);
+  for(const p of GRP.people.values())if(p.eta)avNoteOff(etaNid(p.sid));
+  S.etaMine=null;saveS();
+}
+function etaHandle(o){
+  if(!o.sid||!(o.at>0))return;
+  const p=avPerson(o.sid,o.nm),c=p.eta;if(c&&(o.t<c.t||o.t===c.t&&o.st===c.st))return;
+  p.eta={id:o.id,to:o.to||'',at:o.at,gr:o.gr||30,t:o.t,st:o.st};
+  if(avMine(o.sid))return;
+  const nm=gdPname(p),lim=o.at+p.eta.gr*60000,a=o.to?' a '+o.to:'',nid=etaNid(o.sid);
+  if(o.st==='on'){
+    delete AV.late[o.id];
+    /* queda programado en el teléfono: suena aunque Rumbo esté cerrado (y ahí no puede saber si después avisó: por eso el texto) */
+    if(lim>Date.now())avNote(`⏰ ¿Llegó ${nm}?`,`Llegaba a las ${hhmm(o.at)}${a}. Abrí Rumbo y fijate si avisó.`,nid,lim);
+  }else avNoteOff(nid);
+  if(GD.replay){return;}
+  if(o.st==='on')toast(`🕐 ${nm} llega a las ${hhmm(o.at)}${a}. Si a las ${hhmm(lim)} no avisó, te lo digo`,7000);
+  else if(o.st==='ok'){if(AV.late[o.id])gdSiren(false);avSay('✅',`${nm} llegó${a}`);}
+  else if(Date.now()<c?.at+12*3600e3)toast(`🕐 ${nm} canceló su aviso de llegada${o.why?` (${o.why})`:''}`,6000);
+  grpPanel();
+}
+function avTick(){
+  const now=Date.now();if(now-AV.tk<900)return;AV.tk=now;
+  lugTick();
+  if(GD.replay)return;
+  for(const p of GRP.people.values()){
+    if(avMine(p.sid)||!etaLate(p)||AV.late[p.eta.id])continue;
+    const e=p.eta,nm=gdPname(p);AV.late[e.id]=true;avNoteOff(etaNid(p.sid));
+    gdSiren(true,6000);try{navigator.vibrate&&navigator.vibrate([500,250,500]);}catch(er){errLog(er)}
+    toast(`⏰ ${nm} no avisó que llegó: era a las ${hhmm(e.at)}${e.to?' a '+e.to:''}`,10000);gdSay(`Atención. ${nm} no avisó que llegó.`);
+    avNote(`⏰ ${nm} no avisó que llegó`,`Era a las ${hhmm(e.at)}${e.to?' a '+e.to:''}. Última posición en Rumbo${gdBatWhy(p)}`);grpPanel();
+  }
+  const m=etaMy();
+  if(m&&m.st==='on'&&now>=m.at&&!AV.rem[m.id]){AV.rem[m.id]=true;if(now<m.at+12*3600e3){toast('🕐 ¿Ya llegaste? Tocá “✅ Llegué” en el panel del grupo',8000);try{beep(880,.3);}catch(e){errLog(e)}gdSay('¿Ya llegaste? Avisale al grupo.');}}
+}
+function avFlush(){
+  etaPub();
+  /* el servidor guarda 24 h: los lugares se vuelven a mandar cada tanto, para quien se sume después */
+  const ls=Object.values(S.lug&&S.lug[GRP.topic]||{});
+  if(ls.length&&(!GRP.lgT||Date.now()-GRP.lgT>6*3600e3)){GRP.lgT=Date.now();shSeal({k:'lg',ls},GRP.key).then(x=>shPost(GRP.topic,x)).catch(()=>{GRP.lgT=0;});}
+}
+function etaBanner(){
+  const me=lastFix?[lastFix.lat,lastFix.lon]:null;
+  return [...GRP.people.values()].filter(p=>!avMine(p.sid)&&etaLate(p)).map(p=>{const e=p.eta,l=grpLast(p),d=me&&l?hav(me,l):null;
+    return `<div class="gal lv2"><b>⏰ ${esc(gdPname(p))} no avisó que llegó</b><small>era a las ${hhmm(e.at)}${e.to?' a '+esc(e.to):''} · ${gdAgo((Date.now()-e.at)/1000)} de atraso${l?` · último dato hace ${gdAgo(Date.now()/1000-l[2])}`:''}${d!=null?` · a ${fmtD(d)}`:''}${p.bat!=null?` · 🔋${p.bat}%`:''}</small><div><button data-g="q" data-s="${p.sid}">❓ Preguntar</button>${l?`<button data-g="t" data-s="${p.sid}">🎯 Ir</button><button data-g="c" data-s="${p.sid}">⌖ Ver</button>`:''}<button data-g="e" data-s="${p.sid}">🆘 Protocolo</button></div></div>`;}).join('');
+}
+function etaMyRow(){
+  const m=etaMy();if(!m)return '';
+  const pd=m.pub?'':' · ⚠️ todavía no salió, reintento';
+  if(m.st!=='on')return `<div class="gr"><small>${m.st==='ok'?'✅ Llegaste':'Aviso cancelado'}${pd}</small></div>`;
+  const late=Date.now()>=m.at+m.gr*60000;
+  return `<div class="gr etamy"><div class="gn"><b>🕐 Llegás ${hhmm(m.at)}${m.to?' a '+esc(m.to):''}</b><small>${late?'⏰ el grupo ya ve el atraso':`si a las ${hhmm(m.at+m.gr*60000)} no avisaste, le salta al grupo`}${pd}</small></div><button data-g="etaok">✅ Llegué</button><button data-g="etao" aria-label="Cambiar la hora">✏️</button></div>`;
+}
+/* hora "HH:MM" → la próxima vez que sea esa hora */
+function etaTime(v){const q=/^(\d{1,2}):(\d{2})$/.exec(v||'');if(!q)return null;const d=new Date(Date.now());d.setHours(+q[1],+q[2],0,0);if(d.getTime()<=Date.now())d.setDate(d.getDate()+1);return d.getTime();}
+function showEta(){
+  if(!GRP.on)return;
+  if(!(SH.on&&SH.group)){toast('Para esto tenés que compartir tu posición en el grupo',4000);showGroup();return;}
+  const m=etaMy(),on=m&&m.st==='on',st=on?{to:m.lug?'':m.to,lug:m.lug,v:hhmm(m.at),gr:m.gr}:{to:'',lug:null,v:hhmm(Math.ceil((Date.now()+3600e3)/300e3)*300e3),gr:30};
+  const info=()=>{const at=etaTime(st.v);return at==null?'Elegí la hora.':at-Date.now()>18*3600e3?'⚠️ Esa hora ya pasó o falta más de 18 horas.':`Faltan ${gdAgo((at-Date.now())/1000)}. Si a las <b>${hhmm(at+st.gr*60000)}</b> no avisaste, le salta a todo el grupo, aunque te hayas quedado sin señal o sin batería.`;};
+  const draw=()=>openSheet('🕐 Llego a tal hora',`<label>¿A dónde?</label>${lugAll().length?`<div class="chips">${lugAll().map(l=>`<button data-act="lug" data-k="${esc(l.id)}" class="${st.lug===l.id?'on':''}">📍 ${esc(l.n)}</button>`).join('')}</div><p class="mut">Con un lugar del grupo, la llegada se avisa sola.</p>`:''}
+    <input class="in" id="etato" value="${esc(st.to)}" placeholder="${lugAll().length?'Otro lugar (opcional)':'Ej: el club (opcional)'}" maxlength="30">
+    <label for="etah">¿A qué hora?</label><input class="in" type="time" id="etah" value="${st.v}">
+    <div class="chips" style="margin-top:6px">${[[30,'30 min'],[60,'1 h'],[120,'2 h'],[180,'3 h'],[300,'5 h']].map(([k,t])=>`<button data-act="in" data-k="${k}">en ${t}</button>`).join('')}</div>
+    <label>Tolerancia antes de avisar</label><div class="chips">${[15,30,60,120].map(k=>`<button data-act="gr" data-k="${k}" class="${st.gr===k?'on':''}">${k<60?k+' min':k/60+' h'}</button>`).join('')}</div>
+    <p class="mut" id="etai">${info()}</p>
+    <div class="row"><button class="btn primary" data-act="go">${on?'Guardar el cambio':'🕐 Avisar al grupo'}</button>${on?'<button class="btn" data-act="ok">✅ Llegué</button><button class="btn danger sm" data-act="off">Cancelar el aviso</button>':''}</div>
+    <p class="mut">El aviso le llega solo al grupo: no llama a emergencias. A quien tenga Rumbo cerrado le puede llegar tarde, o no llegarle.</p>`,
+    act,t=>{if(t.id==='etato'){st.to=t.value;if(st.to.trim())st.lug=null;}else if(t.id==='etah'){st.v=t.value;$('#etai').innerHTML=info();}});
+  const act=(a,d)=>{
+    const h=$('#etah'),q=$('#etato');if(h&&h.value)st.v=h.value;if(q){st.to=q.value;if(st.to.trim())st.lug=null;}
+    if(a==='lug'){st.lug=st.lug===d.k?null:d.k;st.to='';draw();}
+    else if(a==='in'){st.v=hhmm(Date.now()+d.k*60000);draw();}
+    else if(a==='gr'){st.gr=+d.k;draw();}
+    else if(a==='ok'||a==='off'){closeSheet();etaEnd(a);}
+    else if(a==='go'){
+      const at=etaTime(st.v);if(at==null||at-Date.now()>18*3600e3){toast('Revisá la hora: tiene que ser dentro de las próximas 18 horas',4500);return;}
+      const l=lugAll().find(x=>x.id===st.lug);if(l&&AV.st[l.id]){toast(`Ya estás en ${l.n}`,3500);return;}
+      closeSheet();etaSet({to:l?l.n:st.to.trim(),lug:l?l.id:null,at,gr:st.gr});toast(`🕐 Listo: llegás a las ${hhmm(at)}`,4000);
+    }
+  };
+  draw();
+}
+async function showLugares(){
+  if(!GRP.on)return;
+  const ws=(await DB.all('kv','wpt:')).sort((a,b)=>b.t-a.t).slice(0,12),st={n:'',r:100,src:lastFix?'me':'map'};
+  const draw=()=>openSheet('📍 Lugares del grupo',`<p class="mut">Cuando alguien del grupo llega a uno de estos lugares o sale, los demás reciben un aviso. Los ve todo el grupo.</p>
+    ${lugAll().map(l=>`<div class="item"><div><b>📍 ${esc(l.n)}</b><br><small class="mut">${l.r} m a la redonda${l.by?` · lo puso ${esc(l.by)}`:''}</small></div><div class="row"><button class="btn sm" data-act="see" data-k="${esc(l.id)}">Ver</button><button class="btn danger sm" data-act="del" data-k="${esc(l.id)}">Borrar</button></div></div>`).join('')||'<p>Todavía no hay ninguno.</p>'}
+    <h3>Agregar</h3><input class="in" id="lugn" value="${esc(st.n)}" placeholder="Nombre. Ej: Club, Casa, Muelle" maxlength="30">
+    <label>¿Dónde?</label><div class="chips">${lastFix?`<button data-act="src" data-k="me" class="${st.src==='me'?'on':''}">Donde estoy</button>`:''}<button data-act="src" data-k="map" class="${st.src==='map'?'on':''}">El centro del mapa</button>${ws.map(w=>`<button data-act="src" data-k="w${esc(w.id)}" class="${st.src==='w'+w.id?'on':''}">📌 ${esc(w.name||'Punto')}</button>`).join('')}</div>
+    <label>A cuántos metros cuenta como llegar</label><div class="chips">${LUG_R.map(k=>`<button data-act="r" data-k="${k}" class="${st.r===k?'on':''}">${k} m</button>`).join('')}</div>
+    <div class="row" style="margin-top:10px"><button class="btn primary" data-act="add">📍 Agregar el lugar</button></div>
+    <h3>Mis avisos</h3><label class="chk"><input type="checkbox" id="lugyo" ${S.avYo!==false?'checked':''}> Avisar al grupo cuando yo llego o salgo</label>
+    <label class="chk"><input type="checkbox" id="lugrx" ${S.avLug!==false?'checked':''}> Recibir los avisos de los demás</label>`,
+    async(a,d,el)=>{
+      const q0=$('#lugn');if(q0)st.n=q0.value;
+      if(a==='src'){st.src=d.k;const w=ws.find(x=>'w'+x.id===d.k);if(w&&!st.n)st.n=w.name||'';draw();}
+      else if(a==='r'){st.r=+d.k;draw();}
+      else if(a==='see'){const l=lugAll().find(x=>x.id===d.k);if(l){closeSheet();setFollow(false);map.setView([l.lat,l.lon],16);}}
+      else if(a==='del'){if(armed(el)){const l=S.lug[GRP.topic][d.k];if(!l)return;const x=Object.assign({},l,{del:true,t:Math.max(Date.now(),l.t+1)});lugPut(x);grpDraw();draw();await lugSend([x]);}}
+      else if(a==='add'){
+        const w=ws.find(x=>'w'+x.id===st.src),c=map.getCenter(),q=st.src==='me'&&lastFix?[lastFix.lat,lastFix.lon]:w?[w.lat,w.lon]:[c.lat,c.lng];
+        if(!st.n.trim()){toast('Ponele un nombre',2500);return;}
+        const l={id:uid(),n:st.n.trim(),lat:+q[0].toFixed(6),lon:+q[1].toFixed(6),r:st.r,t:Date.now(),by:SH.name||S.shareName||''};
+        lugPut(l);grpDraw();st.n='';draw();toast(`📍 ${l.n} agregado para todo el grupo`,3000);await lugSend([S.lug[GRP.topic][l.id]]);
+      }
+    },
+    t=>{if(t.id==='lugn')st.n=t.value;else if(t.id==='lugyo'){S.avYo=t.checked;saveS();}else if(t.id==='lugrx'){S.avLug=t.checked;saveS();}});
+  draw();
+}
 /* cartel arriba del panel con las alarmas abiertas */
 function gdBanner(){
   const now=Date.now(),me=lastFix?[lastFix.lat,lastFix.lon]:null;
